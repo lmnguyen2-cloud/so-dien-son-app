@@ -1,0 +1,12 @@
+plugins { id 'com.android.application' }
+android {
+  namespace 'vn.sodienson.thu'
+  compileSdk 34
+  defaultConfig { applicationId "vn.sodienson.thu"; minSdk 26; targetSdk 34; versionCode 1; versionName "1.0" }
+  signingConfigs { sds { storeFile file('sds.keystore'); storePassword 'sodienson'; keyAlias 'sds'; keyPassword 'sodienson' } }
+  buildTypes {
+    debug { signingConfig signingConfigs.sds }
+    release { minifyEnabled false; signingConfig signingConfigs.sds }
+  }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

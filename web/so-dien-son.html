@@ -92,6 +92,7 @@ details summary{cursor:pointer;font-weight:600}
   <nav id="nav2" hidden>
     <button role="tab" data-tab="chk" aria-selected="false" id="t-chk">Check cước</button>
     <button role="tab" data-tab="tra" aria-selected="false" id="t-tra">Tra mã sổ tháng</button>
+    <button role="tab" data-tab="thu" aria-selected="false" id="t-thu">Thu tại nhà</button>
     <button role="tab" data-tab="cai" aria-selected="false" id="t-cai">Cài đặt</button>
   </nav>
   <button id="nhap-warn" hidden style="display:block;width:100%;margin-top:6px;text-align:left;border:1px solid var(--bad);background:var(--bad-soft);color:var(--bad);border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer"></button>
@@ -371,6 +372,7 @@ function doPost(e) {
     if (b.action === &#x27;lot&#x27;) return out_(lot_(b.lot));
     if (b.action === &#x27;settle&#x27;) return out_(settle_(b.name, b.rows || []));
     if (b.action === &#x27;draft&#x27;) return out_(draft_(b.codes || [], b.name || &#x27;&#x27;, b.itag || &#x27;&#x27;));
+    if (b.action === &#x27;allcodes&#x27;) { const sh = sheet_(), n = sh.getLastRow(); return out_({ ok: true, name: book_().getName(), rows: n ? sh.getRange(1, 1, n, 3).getValues().filter(r =&gt; r[1] !== &#x27;&#x27;).map(r =&gt; [String(r[0]), String(r[1]), +r[2] || 0]) : [] }); }
     if (b.action === &#x27;rates&#x27;) return out_(rates_());
     if (b.action === &#x27;ratesSet&#x27;) return out_(ratesSet_(b.rows || []));
     if (b.action === &#x27;drafts&#x27;) return out_(drafts_(b.name || &#x27;&#x27;));
@@ -569,6 +571,25 @@ function ratesSet_(rows) {
 </section>
 
 <!-- CÀI ĐẶT -->
+<section class="tab" id="tab-thu" hidden>
+  <div class="card">
+    <h2>Thu tại nhà — chuẩn bị kỳ mới</h2>
+    <p class="hint" id="th-note">Lấy mã tháng trước của từng nguồn (cột A sổ tháng: HUY, KHA…), check cước, mã còn tiền gửi về đúng đại lý đó. Đại lý mở app <b>Thu Điện</b> bằng PIN, in biên nhận, báo đã thu — ghi vào sheet "Thu tại nhà" theo từng đại lý.</p>
+    <div class="row"><label>Kỳ thu<input id="th-ky" placeholder="12/2026"></label><label>Mã quản lý<input id="th-key" autocomplete="off"></label></div>
+    <div class="btns"><button class="btn ghost" id="th-load">Tải tình hình thu</button><button class="btn ghost" id="th-src">Lấy nguồn từ sổ tháng</button></div>
+    <div><label>Nguồn sẽ chuẩn bị</label><div class="chips" id="th-chips"></div></div>
+    <div class="btns"><button class="btn" id="th-go">Check cước &amp; gửi cho đại lý</button></div>
+    <div class="tbl"><table id="th-sum"></table></div>
+    <p class="hint" id="th-book"></p>
+  </div>
+  <div class="card">
+    <h2>Đại lý đi thu</h2>
+    <p class="hint">Nguồn = chữ đầu tên lô trong sổ tháng (vd HUY). SĐT in cuối biên nhận. PIN mỗi người khác nhau.</p>
+    <div class="tbl"><table id="th-ag"></table></div>
+    <div class="btns"><button class="btn ghost" id="th-add">+ Thêm đại lý</button><button class="btn" id="th-save">Lưu đại lý</button></div>
+    <details><summary class="hint">Địa chỉ máy chủ Thu Điện</summary><input id="th-url" autocomplete="off" style="margin-top:6px"></details>
+  </div>
+</section>
 <section class="tab" id="tab-cai" hidden>
   <div class="card" id="g-card">
     <h2>Tài khoản Google &amp; sổ tháng</h2>
@@ -790,6 +811,49 @@ $('p-tbl').addEventListener('change',e=>{const i=e.target.closest('input[data-f]
 $('p-save').onclick=async()=>{const ks=Object.keys(RATES).filter(k=>RATES[k].dirty);if(!ks.length){toast('Chưa đổi gì');return}$('p-note').textContent='Đang lưu…';
   try{const j=await api({action:'ratesSet',rows:ks.map(k=>[k,RATES[k].td,RATES[k].vts])});ks.forEach(k=>{delete RATES[k].dirty;RATES[k].at=j.at});store.set('rates',RATES);renderPct();$('p-note').textContent=`Đã lưu ${ks.length} khách lúc ${j.at}.`}catch(e){$('p-note').textContent='Không lưu được: '+e.message}};
 renderPct();
+
+/* ===== Thu tại nhà (app Thu Điện) ===== */
+const THU_URL_DEFAULT='__THU_URL__';
+const TH={ag:store.get('th_ag',[]),srcs:store.get('th_srcs',[]),sel:new Set(store.get('th_sel',[])),run:null};
+(()=>{const d=new Date();$('th-ky').value=store.get('th_ky','')||`${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;$('th-key').value=store.get('th_key','');$('th-url').value=store.get('th_url','')||''})();
+['th-ky','th-key','th-url'].forEach(id=>$(id).addEventListener('change',()=>store.set(id.replace('-','_'),$(id).value.trim())));
+const thUrl=()=>(store.get('th_url','')||THU_URL_DEFAULT).trim();
+function thCall(a,data){const url=thUrl()+'?q='+encodeURIComponent(JSON.stringify(Object.assign({a,key:$('th-key').value.trim()},data||{})));
+  const done=(st,body)=>{let j;try{j=JSON.parse(body)}catch(e){throw new Error(st?'Máy chủ Thu Điện báo lỗi '+st:'Không gọi được máy chủ Thu Điện')}if(!j.ok)throw new Error(j.err||'Lỗi');return j};
+  if(window.Native&&Native.http)return new Promise(res=>{const id=String(++G.seq);G.pend[id]=res;Native.http(id,'GET',url,'','')}).then(r=>done(r.status,r.body));
+  return fetch(url).then(r=>r.text().then(t=>done(r.status,t)))}
+function thRender(){
+  $('th-chips').innerHTML=TH.srcs.length?TH.srcs.map(x=>`<button data-s="${esc(x.s)}" aria-pressed="${TH.sel.has(x.s)}">${esc(x.s)} · ${x.n} mã</button>`).join(''):'<span class="hint">Bấm "Lấy nguồn từ sổ tháng".</span>';
+  $('th-ag').innerHTML='<tr><th>Tên</th><th>Nguồn</th><th>SĐT</th><th>PIN</th><th>Bật</th></tr>'+TH.ag.map((a,i)=>`<tr data-i="${i}"><td><input data-f="name" value="${esc(a.name||'')}" style="min-width:90px"></td><td><input data-f="src" value="${esc(a.src||'')}" style="width:70px"></td><td><input data-f="phone" value="${esc(a.phone||'')}" inputmode="tel" style="min-width:100px"></td><td><input data-f="pin" value="${esc(a.pin||'')}" inputmode="numeric" style="width:70px"></td><td><input type="checkbox" data-f="on" ${a.on!==false?'checked':''} style="width:auto"></td></tr>`).join('')}
+$('th-ag').addEventListener('change',e=>{const i=e.target.closest('tr')?.dataset.i,f=e.target.dataset.f;if(i==null||!f)return;TH.ag[i][f]=f==='on'?e.target.checked:e.target.value.trim();store.set('th_ag',TH.ag)});
+$('th-add').onclick=()=>{const used=new Set(TH.ag.map(a=>String(a.pin)));let pin;do{pin=String(1000+Math.floor(Math.random()*9000))}while(used.has(pin));
+  const src=TH.srcs.map(x=>x.s).find(x=>!TH.ag.some(a=>Calc.strip(a.src)===x))||'';TH.ag.push({name:src,src,phone:'',pin,on:true});store.set('th_ag',TH.ag);thRender()};
+$('th-chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.s;TH.sel.has(k)?TH.sel.delete(k):TH.sel.add(k);store.set('th_sel',[...TH.sel]);thRender()};
+function thSum(j){$('th-sum').innerHTML='<tr><th>Đại lý</th><th>Kỳ</th><th style="text-align:right">Cần thu</th><th style="text-align:right">Đã thu</th></tr>'+j.agents.map(a=>`<tr><td>${esc(a.name)} <span class="hint">${esc(a.src)}${a.on?'':' · tắt'}</span></td><td>${esc(a.ky||'—')}</td><td class="n">${a.n} · ${Calc.dots(a.sum)}</td><td class="n">${a.dn} · ${Calc.dots(a.dsum)}</td></tr>`).join('');
+  $('th-book').innerHTML=j.book?`Sheet quản lý: <a href="${esc(j.book)}" target="_blank" rel="noopener">${esc(j.name)}</a>`:''}
+$('th-load').onclick=async()=>{$('th-note').textContent='Đang tải…';try{const j=await thCall('adminInfo');TH.ag=j.agents.map(a=>({name:a.name,src:a.src,phone:a.phone,pin:a.pin,on:a.on}));store.set('th_ag',TH.ag);thRender();thSum(j);$('th-note').textContent=`${j.agents.length} đại lý.`}catch(e){$('th-note').textContent=e.message}};
+let thSaveArm=0;
+$('th-save').onclick=async()=>{if(!thSaveArm){thSaveArm=1;setTimeout(()=>thSaveArm=0,10000);$('th-note').textContent=`Lưu ${TH.ag.length} đại lý lên sheet "Thu tại nhà"? Bấm lần nữa để xác nhận.`;return}thSaveArm=0;
+  try{const j=await thCall('agentsSet',{agents:TH.ag});thSum(j);$('th-note').textContent='Đã lưu đại lý.'}catch(e){$('th-note').textContent='Không lưu được: '+e.message}};
+$('th-src').onclick=async()=>{$('th-note').textContent='Đang đọc sổ tháng…';try{const j=await api({action:'allcodes'});const m={};
+    j.rows.forEach(r=>{const s=agentOf(r[0]),c=String(r[1]).trim().toUpperCase();if(!s||!/^[A-Z]{2}\d{8,}/.test(c))return;(m[s]=m[s]||new Set()).add(c)});
+    TH.codes={};Object.keys(m).forEach(k=>TH.codes[k]=[...m[k]]);TH.srcs=Object.keys(m).sort().map(s=>({s,n:m[s].size}));store.set('th_srcs',TH.srcs);
+    if(!TH.sel.size)TH.ag.forEach(a=>a.on!==false&&TH.codes[Calc.strip(a.src)]&&TH.sel.add(Calc.strip(a.src)));thRender();$('th-note').textContent=`Sổ "${j.name}": ${TH.srcs.length} nguồn, ${j.rows.length} dòng.`}
+  catch(e){$('th-note').textContent='Không đọc được sổ: '+e.message}};
+$('th-go').onclick=async()=>{const ky=$('th-ky').value.trim(),srcs=[...TH.sel];
+  if(!/^\d{1,2}\/\d{4}$/.test(ky)){toast('Kỳ dạng 12/2026');return}if(!srcs.length||!TH.codes){toast('Bấm "Lấy nguồn từ sổ tháng" rồi chọn nguồn');return}
+  const miss=srcs.filter(x=>!TH.ag.some(a=>Calc.strip(a.src)===x));if(miss.length){$('th-note').textContent=`Nguồn ${miss.join(', ')} chưa có đại lý — thêm đại lý và Lưu trước.`;return}
+  const codes=[...new Set(srcs.flatMap(x=>TH.codes[x]||[]))];
+  if(!HAS_NATIVE){$('th-note').textContent='Check cước chỉ có trong app Android.';return}
+  TH.run={ky,srcs,codes};window.__sdsTarget='thu';$('th-go').disabled=true;$('th-note').textContent=`Đang check ${codes.length} mã (${srcs.join(', ')})… có thể mất vài phút.`;Native.check(JSON.stringify(codes),$('l-sv').value||'')};
+window.thChkDone=async R=>{$('th-go').disabled=false;const run=TH.run;TH.run=null;if(!run)return;const m={};(R.rows||[]).forEach(r=>m[r.code]=r);
+  if(R.stop&&!(R.rows||[]).length){$('th-note').textContent=R.stop;return}
+  const out=[];let zero=0,err=0;
+  for(const s of run.srcs){const rows=[];(TH.codes[s]||[]).forEach(c=>{const x=m[c];if(!x){err++;return}if(x.rem>0&&!/lỗi|error/i.test(x.st||''))rows.push([c,x.rem]);else if(x.rem===0)zero++;else err++});
+    try{const j=await thCall('push',{src:s,ky:run.ky,rows});out.push(`${s}: +${j.added} mã${j.updated?`, cập nhật ${j.updated}`:''} (${Calc.dots(rows.reduce((t,r)=>t+r[1],0))})`)}catch(e){out.push(`${s}: lỗi ${e.message}`)}}
+  $('th-note').textContent=`Kỳ ${run.ky} — ${out.join(' · ')}. Bỏ ${zero} mã đã 0đ`+(err?`, ${err} mã lỗi/không check được`:'')+'.';
+  try{thSum(await thCall('adminInfo'))}catch(e){}};
+thRender();
 
 /* ===== Ảnh chi tiết ===== */
 function drawImg(title,sub,rows,foot){
@@ -1102,8 +1166,8 @@ $('l-file').onchange=e=>{const f=e.target.files[0];if(f)importFile(f,'l-in','l-f
 $('l-in').addEventListener('input',()=>{window._chk={};});
 window.__sdsServers=list=>{const s=$('l-sv'),cur=store.get('lo_draft',{}).sv||'';s.innerHTML=(list&&list.length?list:[{v:'',t:'Mặc định'}]).map(o=>`<option value="${esc(o.v)}">${esc(o.t)}</option>`).join('');if([...s.options].some(o=>o.value===cur))s.value=cur;$('l-chknote').textContent=list&&list.length?`Có ${list.length} server. Server lỗi thì app tự đổi sang server khác.`:'Chưa lấy được danh sách server — mở tab Check cước của app, đăng nhập otpsms.'};
 $('l-svload').onclick=()=>{if(HAS_NATIVE)Native.askServers();else $('l-chknote').textContent='Chọn server chỉ có trong app Android. Bản web: dùng Trạm check trên otpsms (tab Check cước).'};
-window.__sdsProgress=t=>{const T=window.__sdsTarget;$(T==='loc'?'f-note':T==='bank'?'bs-note':'l-chknote').textContent=t};
-window.__sdsDone=async R=>{if(window.__sdsTarget==='bank'){window.__sdsTarget='';bankChkDone(R);return}if(window.__sdsTarget==='loc'){window.__sdsTarget='';locChkDone(R);return}$('l-check').disabled=false;const m={};(R.rows||[]).forEach(r=>m[r.code]=r);window._chk=m;
+window.__sdsProgress=t=>{const T=window.__sdsTarget;$(T==='loc'?'f-note':T==='bank'?'bs-note':T==='thu'?'th-note':'l-chknote').textContent=t};
+window.__sdsDone=async R=>{if(window.__sdsTarget==='bank'){window.__sdsTarget='';bankChkDone(R);return}if(window.__sdsTarget==='loc'){window.__sdsTarget='';locChkDone(R);return}if(window.__sdsTarget==='thu'){window.__sdsTarget='';thChkDone(R);return}$('l-check').disabled=false;const m={};(R.rows||[]).forEach(r=>m[r.code]=r);window._chk=m;
   $('l-chknote').textContent=R.stop?R.stop:`Check xong ${R.rows.length} mã.`;
   try{if(BR.url){const j=await api({action:'check',codes:R.rows.map(r=>r.code)});const d={};Object.entries(j.found||{}).forEach(([c,a])=>{d[c]={row:a[0].row,amount:a[0].amount,d:a[0].d,lot:''}});window._dup=d;$('l-chknote').textContent+=' Đã dò trùng với sổ tháng.'}}catch(e){$('l-chknote').textContent+=' (Chưa dò trùng được với sổ: '+e.message+')'}
   renderLo()};
@@ -1291,6 +1355,7 @@ Object.assign(GS,{
     if(idx.length){await gfetch('POST',SH+id+'/values:batchUpdate',{valueInputOption:'RAW',data:idx.map(i=>({range:`'${m.tab}'!H${i+1}:I${i+1}`,values:[['','']]}))});
       await gfetch('POST',SH+id+':batchUpdate',{requests:idx.map(i=>({repeatCell:{range:{sheetId:m.sid,startRowIndex:i,endRowIndex:i+1,startColumnIndex:0,endColumnIndex:4},cell:{userEnteredFormat:{}},fields:'userEnteredFormat.backgroundColor'}}))})}
     return{ok:true,name:m.name,done:idx.length,missing:[...want]}},
+  async allcodes(id){const m=await gMeta(id),v=await gVals(id,m,'A1:C');return{ok:true,name:m.name,rows:v.filter(r=>r[1]).map(r=>[String(r[0]||''),String(r[1]||''),+r[2]||0])}},
   async rates(id){const t=await gTab(id,RATE_TAB,['Thời gian','Khách','Tín dụng %','VTS %']);const j=await gfetch('GET',SH+id+'/values/'+encodeURIComponent(`'${RATE_TAB}'!A2:D`)+'?valueRenderOption=UNFORMATTED_VALUE');const o={};(j.values||[]).forEach(r=>{const k=Calc.strip(r[1]);if(k)o[k]=[k,r[2],r[3],String(r[0]||'')]});
     try{const m=await gMeta(id),dv=await gVals(id,m,'D1:D');dv.forEach(r=>{const k=Calc.strip(r[0]);if(k&&!isTraDL(r[0])&&!o[k])o[k]=[k,'','','']})}catch(e){}
     return{ok:true,name:t.name,rows:Object.values(o)}},
@@ -1409,7 +1474,7 @@ $('l-done').onclick=async()=>{const P=loParts();if(!P.ok.length){toast('Check c�
   $('l-chknote').textContent=msg+'Đang mở Zalo…';zaloText(loChunks().ch[0])};
 
 /* ===== Tabs + khởi động ===== */
-function show(t){document.querySelectorAll('nav button[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));if(['chk','tra','cai'].includes(t)){$('nav2').hidden=false;$('t-more').setAttribute('aria-expanded','true')}document.querySelectorAll('section.tab').forEach(s=>s.hidden=s.id!=='tab-'+t);store.set('tab',t)}
+function show(t){document.querySelectorAll('nav button[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));if(['chk','tra','thu','cai'].includes(t)){$('nav2').hidden=false;$('t-more').setAttribute('aria-expanded','true')}document.querySelectorAll('section.tab').forEach(s=>s.hidden=s.id!=='tab-'+t);store.set('tab',t)}
 document.querySelectorAll('nav button[data-tab]').forEach(b=>b.onclick=()=>show(b.dataset.tab));
 $('t-more').onclick=()=>{const o=$('nav2').hidden;$('nav2').hidden=!o;$('t-more').setAttribute('aria-expanded',String(o))};
 

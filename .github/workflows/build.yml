@@ -12,16 +12,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
         with: { gradle-version: '8.7' }
       - run: gradle assembleDebug --no-daemon
-      - run: cp app/build/outputs/apk/debug/app-debug.apk SoDienSon.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk SoDienSon.apk && cp thu/build/outputs/apk/debug/thu-debug.apk ThuDien.apk
       - uses: actions/upload-artifact@v4
-        with: { name: SoDienSon-apk, path: SoDienSon.apk }
+        with: { name: SoDienSon-apk, path: '*.apk' }
       - name: Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Sổ Điện Sơn ${{ github.run_number }}
-          files: SoDienSon.apk
+          files: |
+            SoDienSon.apk
+            ThuDien.apk
         env: { GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
 permissions:
   contents: write

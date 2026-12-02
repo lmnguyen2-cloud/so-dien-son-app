@@ -35,6 +35,7 @@ function doPost(e) {
     if (b.action === 'lot') return out_(lot_(b.lot));
     if (b.action === 'settle') return out_(settle_(b.name, b.rows || []));
     if (b.action === 'draft') return out_(draft_(b.codes || [], b.name || '', b.itag || ''));
+    if (b.action === 'allcodes') { const sh = sheet_(), n = sh.getLastRow(); return out_({ ok: true, name: book_().getName(), rows: n ? sh.getRange(1, 1, n, 3).getValues().filter(r => r[1] !== '').map(r => [String(r[0]), String(r[1]), +r[2] || 0]) : [] }); }
     if (b.action === 'rates') return out_(rates_());
     if (b.action === 'ratesSet') return out_(ratesSet_(b.rows || []));
     if (b.action === 'drafts') return out_(drafts_(b.name || ''));

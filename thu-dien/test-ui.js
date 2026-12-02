@@ -1,0 +1,46 @@
+// node thu-dien/test-ui.js — app đại lý với Native giả, máy chủ = Code.gs chạy trong trang (mock GAS)
+const { chromium } = require('playwright'); const fs = require('fs'), path = require('path');
+const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), code = fs.readFileSync(path.join(D, 'Code.gs'), 'utf8'), mock = fs.readFileSync(path.join(D, 'mock.js'), 'utf8');
+(async () => {
+  const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 390, height: 844 } }); const errs = [];
+  p.on('pageerror', e => errs.push(e.message));
+  await p.addInitScript({ content: mock + `;(function(){const env=makeEnv();const ks=Object.keys(env).filter(k=>!['props','books'].includes(k));
+    const G=new Function(...ks,${JSON.stringify(code)}+';return {doPost,MA_QUAN_LY}')(...ks.map(k=>env[k]));
+    const call=b=>JSON.parse(G.doPost({postData:{contents:JSON.stringify(b)}}).t);
+    call({a:'agentsSet',key:G.MA_QUAN_LY,agents:[{name:'Huy Phạm',src:'HUY',phone:'0909 123 456',pin:'1111'}]});
+    call({a:'push',key:G.MA_QUAN_LY,src:'HUY',ky:'12/2026',rows:[['PB20050001234',452300],['PB20050005678',1005000],['PB20050009999',215000]]});
+    window.__srv=call;window.__offline=false;window.__printed=[];
+    window.Native={isApp:()=>true,toast(){},copy(){},
+      http(id,url){setTimeout(()=>{if(window.__offline){window.__httpDone(id,'0','');return}const q=decodeURIComponent(url.split('?q=')[1]);window.__httpDone(id,'200',JSON.stringify(call(JSON.parse(q))))},30)},
+      printers(){setTimeout(()=>window.__printers(JSON.stringify([{name:'MTP-II',addr:'66:22:AA:BB:CC:01'},{name:'Tai nghe',addr:'11:22:33:44:55:66'}]),''),20)},
+      print(addr,png,c){window.__printed.push({addr,len:png.length,c});setTimeout(()=>window.__printDone('1',''),30)}};})();` });
+  const tmp = path.join(require('os').tmpdir(), 'thu-test.html'); fs.writeFileSync(tmp, html.replace('__THU_URL__', 'https://x/exec')); await p.goto('file://' + tmp); console.log('init errs', errs, await p.evaluate(() => typeof window.Native));
+  const T = s => p.$eval(s, e => e.innerText.replace(/\n+/g, ' | '));
+  await p.fill('#pin', '9'); await p.click('#go'); await p.waitForTimeout(100); console.log('sai PIN:', await T('#login-msg'));
+  await p.fill('#pin', '1111'); await p.click('#go'); await p.waitForTimeout(150);
+  console.log('main:', await T('#who'), '| kỳ', await T('#ky'), '|', await T('.stats'));
+  console.log('list:', await T('#list'));
+  await p.fill('#q', '5678'); await p.waitForTimeout(30); console.log('tìm:', await T('#list')); await p.fill('#q', '');
+  await p.click('.item[data-c="PB20050001234"]'); await p.waitForTimeout(50);
+  console.log('chi tiết:', await T('#d-amt'), '|', await T('#d-words'));
+  await p.fill('#d-name', 'Nguyễn Văn A');
+  await p.click('#d-print'); await p.waitForTimeout(50); console.log('in khi chưa chọn máy:', await T('#d-msg'));
+  await p.click('#sh-item [data-close]'); await p.click('#open-set'); await p.waitForTimeout(80);
+  console.log('máy in:', await p.$eval('#prn', e => [...e.options].map(o => o.text + (o.selected ? '*' : '')).join(' / ')), '|', await T('#set-msg'));
+  await p.click('#prn-test'); await p.waitForTimeout(80); console.log('in thử:', await T('#set-msg'));
+  if (process.env.SHOT) { await p.click('#sh-set [data-close]'); await p.click('.item[data-c="PB20050001234"]'); await p.fill('#d-name', 'Nguyễn Văn A'); await p.dispatchEvent('#d-name', 'input'); await p.waitForTimeout(50); await p.screenshot({ path: process.env.SHOT, fullPage: true }); await p.click('#sh-item [data-close]') } else await p.click('#sh-set [data-close]');
+  await p.click('.item[data-c="PB20050001234"]'); await p.fill('#d-name', 'Nguyễn Văn A'); await p.click('#d-print'); await p.waitForTimeout(80); console.log('in:', await T('#d-msg'));
+  await p.click('#d-done'); await p.waitForTimeout(100); console.log('đã thu:', await T('#d-state'));
+  console.log('sheet:', JSON.stringify(await p.evaluate(() => window.__srv({ a: 'login', pin: '1111' }).rows.map(r => [r.code.slice(-4), r.name, r.done]))));
+  await p.click('#sh-item [data-close]'); console.log('stats:', await T('.stats'));
+  // mất mạng
+  await p.evaluate(() => window.__offline = true);
+  await p.click('.item[data-c="PB20050005678"]'); await p.click('#d-done'); await p.waitForTimeout(100); console.log('offline:', await T('#d-msg'));
+  await p.click('#sh-item [data-close]'); console.log('queue:', await T('#queue-msg'));
+  await p.evaluate(() => window.__offline = false); await p.click('#reload'); await p.waitForTimeout(200);
+  console.log('sau khi có mạng:', await T('#queue-msg') || '(hết hàng chờ)', '| server', JSON.stringify(await p.evaluate(() => window.__srv({ a: 'login', pin: '1111' }).rows.filter(r => r.done).map(r => r.code.slice(-4)))));
+  await p.click('#flt button[data-f=done]'); console.log('tab đã thu:', await T('#list'));
+  console.log('printed:', JSON.stringify(await p.evaluate(() => window.__printed.map(x => [x.addr.slice(-2), x.c, x.len > 5000]))));
+  console.log('docSo:', JSON.stringify(await p.evaluate(() => [docSo(452300), docSo(1005000), docSo(215000), docSo(21), docSo(1000015)])));
+  console.log('errs', errs); await b.close();
+})();

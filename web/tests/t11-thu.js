@@ -1,0 +1,39 @@
+// Test t11: Thu tại nhà (chuẩn bị kỳ) — Sheets giả + máy chủ Thu Điện chạy trong trang. Trước đó: Bank từ sổ, Đại lý từ sổ, Công nợ, Xong lô — với Google Sheets giả lập trong window.Native.http
+const {chromium}=require('playwright');const path=require('path');
+(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:400,height:900}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
+await p.addInitScript(()=>{
+ const p2=n=>String(n).padStart(2,'0'),d0=new Date(Date.now()-5*36e5),OLD=`HT ${p2(d0.getDate())}/${p2(d0.getMonth()+1)} ${p2(d0.getHours())}:${p2(d0.getMinutes())}`;
+ const T={Sheet1:[['HUY 26.11.26','PB20050000012',300000,'HT'],['HUY 26.11.26','PB20050000019',500000,'KHA'],['HUY 27.11.26','PB20050000012',300000,''],['HUY 27.11.26','PB20050000021',400000,''],['KHA 26.11.26','PB11070000041',200000,'X'],['KHA 26.11.26','PB11070000052',350000,''],['','',"=SUM(C1:C6)",'']]};
+ window.__T=T;const ci=c=>c.charCodeAt(0)-65;
+ function rng(r){let q=r;try{q=decodeURIComponent(r)}catch(e){}const m=q.match(/'(.+)'!([A-Z])(\d+)(?::([A-Z])(\d*))?/);return{tab:m[1],c0:ci(m[2]),r0:+m[3],c1:m[4]?ci(m[4]):ci(m[2]),r1:m[5]?+m[5]:null}}
+ function set(rg,vals){const R=rng(rg);T[R.tab]=T[R.tab]||[];vals.forEach((vr,i)=>vr.forEach((v,j)=>{const row=T[R.tab][R.r0-1+i]||(T[R.tab][R.r0-1+i]=[]);row[R.c0+j]=v}))}
+ window.Native={isDark:()=>false,copy:t=>{window.__c=t},shareZalo:t=>{window.__z=t},saveFile:n=>{window.__saved=n},askServers:()=>{},googleAuth:()=>setTimeout(()=>window.__gAuth({token:'T'}),5),
+  check:(cj)=>{const c=JSON.parse(cj);setTimeout(()=>window.__sdsDone({rows:c.map(x=>({code:x,rem:x.endsWith('2')?150000:(x.endsWith('9')?333000:0),st:'ok'})),stop:''}),20)},
+  http:(id,m,url,body)=>{let out={};const B=body?JSON.parse(body):null;
+   if(/\?fields=properties/.test(url))out={properties:{title:'Hoa Don T11.2026'},sheets:Object.keys(T).map((t,i)=>({properties:{sheetId:i,title:t}}))};
+   else if(/:append/.test(url)){const tab=decodeURIComponent(url.match(/values\/(.+):append/)[1]).match(/'(.+)'/)[1];T[tab]=T[tab]||[];B.values.forEach(v=>T[tab].push(v))}
+   else if(/values:batchUpdate/.test(url))B.data.forEach(d=>set(d.range,d.values));
+   else if(/:batchUpdate/.test(url))B.requests.forEach(q=>{if(q.addSheet)T[q.addSheet.properties.title]=[];if(q.insertDimension){const r=q.insertDimension.range;for(let i=r.startIndex;i<r.endIndex;i++)T.Sheet1.splice(i,0,[])}});
+   else if(/\/values\//.test(url)){const R=rng(url.match(/values\/([^?]+)/)[1]);const rows=(T[R.tab]||[]).slice(R.r0-1);out={values:rows.map(r=>{const o=[];for(let j=R.c0;j<=R.c1;j++){let x=r[j];if(x==null)x='';if(!/FORMULA/.test(url)&&typeof x=='string'&&x.startsWith('='))x=0;o.push(x)}return o})}}
+   setTimeout(()=>window.__gHttp({id,status:200,body:JSON.stringify(out)}),3)}};
+ localStorage.setItem('sds_gsheet',JSON.stringify({id:'X',name:'Hoa Don T11.2026'}));});
+const fs=require('fs');const TD=path.join(__dirname,'..','..','thu-dien');
+await p.addInitScript({content:fs.readFileSync(path.join(TD,'mock.js'),'utf8')+`;(function(){const env=makeEnv();const ks=Object.keys(env).filter(k=>!['props','books'].includes(k));
+ const G=new Function(...ks,${JSON.stringify(fs.readFileSync(path.join(TD,'Code.gs'),'utf8'))}+';return {doPost,MA_QUAN_LY}')(...ks.map(k=>env[k]));
+ window.__thu=b=>JSON.parse(G.doPost({postData:{contents:JSON.stringify(b)}}).t);window.__KEY=G.MA_QUAN_LY;
+ const h0=window.Native.http;window.Native.http=(id,m,url,body,tok)=>{if(url.includes('?q=')){window.__thuTok=tok;const q=JSON.parse(decodeURIComponent(url.split('?q=')[1]));setTimeout(()=>window.__gHttp({id,status:200,body:JSON.stringify(window.__thu(q))}),5);return}return h0(id,m,url,body,tok)}})();`});
+await p.goto('file://'+path.join(__dirname,'..','so-dien-son.html'));
+const N=s=>p.$eval(s,e=>e.innerText.replace(/\n/g,' | '));
+await p.click('#t-more');await p.click('#t-thu');
+await p.fill('#th-key',await p.evaluate(()=>window.__KEY));await p.dispatchEvent('#th-key','change');await p.fill('#th-ky','12/2026');await p.dispatchEvent('#th-ky','change');
+await p.click('#th-src');await p.waitForTimeout(200);console.log('src:',await N('#th-note'),'|',await N('#th-chips'));
+await p.click('#th-add');await p.click('#th-add');await p.waitForTimeout(30);
+await p.fill('#th-ag tr[data-i="0"] input[data-f=phone]','0909 111 222');await p.dispatchEvent('#th-ag tr[data-i="0"] input[data-f=phone]','change');
+console.log('ag:',JSON.stringify(await p.evaluate(()=>TH.ag.map(a=>[a.name,a.src,a.phone,a.pin.length]))));
+await p.click('#th-save');await p.click('#th-save');await p.waitForTimeout(200);console.log('save:',await N('#th-note'));
+await p.click('#th-chips button[data-s=KHA]');console.log('chips:',await N('#th-chips'));
+await p.click('#th-go');await p.waitForTimeout(400);console.log('go:',await N('#th-note'));console.log('sum:',await N('#th-sum'));
+const pin=await p.evaluate(()=>TH.ag[0].pin);console.log('agent view:',JSON.stringify(await p.evaluate(pin=>{const v=window.__thu({a:'login',pin});return [v.agent.name,v.ky,v.rows.map(r=>r.code.slice(-2)+':'+r.amount)]},pin)));
+await p.click('#th-chips button[data-s=HUY]');await p.click('#th-go');await p.waitForTimeout(400);console.log('go2:',await N('#th-note'));console.log('huy view:',JSON.stringify(await p.evaluate(pin=>window.__thu({a:'login',pin}).rows.map(r=>r.code.slice(-2)+':'+r.amount),pin)));
+console.log('token leaked to thu?',JSON.stringify(await p.evaluate(()=>window.__thuTok)));
+console.log('errs',errs);await b.close()})();
