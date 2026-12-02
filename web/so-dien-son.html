@@ -584,6 +584,11 @@ function ratesSet_(rows) {
     <div><label>Nguồn sẽ chuẩn bị</label><div class="chips" id="th-chips"></div></div>
     <label>Số luồng check cùng lúc<select id="th-w"><option value="1">1 (chậm, chắc)</option><option value="2">2</option><option value="4" selected>4 (nhanh ~4 lần)</option><option value="6">6</option></select></label>
     <div class="btns"><button class="btn" id="th-go">Check cước &amp; gửi cho đại lý</button><button class="btn ghost" id="th-stop" hidden>Dừng sau nguồn này</button><button class="btn ghost" id="th-reerr" hidden></button></div>
+    <details id="th-rbox"><summary class="hint">Đã check cước ở ngoài? Nạp kết quả vào đây</summary>
+      <p class="hint" style="margin-top:6px">Dán hoặc chọn file kết quả (Excel từ Trạm check, CSV, hoặc mỗi dòng "mã tiền"). App tự biết mã thuộc nguồn nào (theo sổ tháng / file đã nạp); mã còn tiền gửi về đúng đại lý, mã 0đ bỏ. Mã không rõ nguồn thì gán vào ô "Nguồn cho mã lạ".</p>
+      <textarea id="th-res" rows="5" placeholder="PB20050001234 452.300&#10;PB11070005678 0"></textarea>
+      <div class="row" style="align-items:end"><label>Chọn file kết quả<input type="file" id="th-rfile" accept=".xlsx,.csv,.txt"></label><label>Nguồn cho mã lạ<input id="th-rsrc" autocomplete="off" placeholder="để trống = bỏ qua"></label></div>
+      <div class="btns"><button class="btn ghost" id="th-rpaste">Dán mới</button><button class="btn" id="th-rpush">Gửi kết quả cho đại lý</button></div></details>
     <p class="hint">Check từng nguồn một, xong nguồn nào gửi ngay cho đại lý đó — đang chạy dở mà dừng thì các nguồn đã xong vẫn giữ.</p>
     <div class="tbl"><table id="th-sum"></table></div>
     <p class="hint" id="th-book"></p>
@@ -876,6 +881,22 @@ $('th-reerr').onclick=()=>{const map=TH.errs.map||{},srcs=Object.keys(map).filte
   TH.run={ky:TH.errs.ky,queue:srcs,codesBy:Object.assign({},map),errs:{},retry:true,cur:null,out:[],zero:0,err:0,stopAfter:false,doneCodes:0,t0:Date.now()};
   $('th-go').disabled=true;$('th-reerr').hidden=true;$('th-stop').hidden=false;thNext()};
 thErrBtn();
+$('th-rfile').onchange=e=>{const f=e.target.files[0];if(f)importFile(f,'th-res','th-note',()=>{});e.target.value=''};
+$('th-rpaste').onclick=async()=>{try{const t=await readClip();if(!t||!t.trim())throw 0;$('th-res').value=t.trim();$('th-note').textContent='Đã dán kết quả.'}catch(e){$('th-note').textContent='Không đọc được bộ nhớ tạm — nhấn giữ ô để dán.'}};
+let thRArm=0;
+$('th-rpush').onclick=async()=>{const ky=$('th-ky').value.trim();if(!/^\d{1,2}\/\d{4}$/.test(ky)){toast('Kỳ dạng 12/2026');return}
+  const res={};$('th-res').value.split(/\n/).forEach(l=>{const m=l.toUpperCase().match(/\b([A-Z]{2}\d{8,14})\b(.*)$/);if(!m)return;const rest=m[2].replace(/\(.*?\)/g,' ');
+    const nums=(rest.match(/\d[\d.,]*/g)||[]).map(x=>parseInt(x.replace(/[^\d]/g,''),10)).filter(n=>!isNaN(n));const amt=nums.find(n=>n>=1000);res[m[1]]=amt||0});
+  const codes=Object.keys(res);if(!codes.length){toast('Chưa có kết quả nào');return}
+  const own={};Object.entries(TH.codes||{}).forEach(([s,a])=>a.forEach(c=>{if(!own[c])own[c]=s}));
+  const lost=Calc.strip($('th-rsrc').value),by={},noSrc=[];let zero=0;
+  codes.forEach(c=>{const s=own[c]||lost;if(!res[c]){zero++;return}if(!s){noSrc.push(c);return}(by[s]=by[s]||[]).push([c,res[c],thName(s,c)])});
+  const srcs=Object.keys(by);const miss=srcs.filter(x=>!TH.ag.some(a=>Calc.strip(a.src)===x));
+  if(!TH.codes&&!lost){$('th-note').textContent='Bấm "Lấy nguồn từ sổ tháng" (hoặc nạp file nguồn) trước để app biết mã nào của đại lý nào, hoặc gõ "Nguồn cho mã lạ".';return}
+  if(miss.length){$('th-note').textContent=`Nguồn ${miss.join(', ')} chưa có đại lý — thêm đại lý và Lưu trước.`;return}
+  if(!thRArm){thRArm=1;setTimeout(()=>thRArm=0,15000);$('th-note').textContent=`${codes.length} mã: gửi ${srcs.map(s=>`${s} ${by[s].length} mã`).join(', ')||'không có mã nào'} cho kỳ ${ky}; bỏ ${zero} mã 0đ`+(noSrc.length?`; ${noSrc.length} mã không rõ nguồn (bỏ qua)`:'')+'. Bấm lần nữa để gửi.';return}
+  thRArm=0;const out=[];for(const s of srcs){try{const j=await thCall('push',{src:s,ky,rows:by[s]});out.push(`${s}: +${j.added}${j.updated?`, cập nhật ${j.updated}`:''}`)}catch(e){out.push(`${s}: lỗi ${e.message}`)}}
+  $('th-note').textContent=`Đã gửi kỳ ${ky} — ${out.join(' · ')}.`+(noSrc.length?` Không rõ nguồn: ${noSrc.map(c=>c.slice(-5)).join(', ')}.`:'');try{thSum(await thCall('adminInfo'))}catch(e){}};
 $('th-stop').onclick=()=>{if(TH.run){TH.run.stopAfter=true;$('th-stop').hidden=true;toast('Sẽ dừng sau nguồn đang check')}};
 function thNext(){const run=TH.run;if(!run)return;
   if(run.stopAfter||!run.queue.length){thFinish();return}

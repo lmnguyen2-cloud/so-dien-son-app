@@ -40,5 +40,8 @@ await p.click('#th-fbox summary');await p.fill('#th-fsrc','');await p.setInputFi
 console.log('file:',await N('#th-note'),'|',await N('#th-chips'));
 await p.click('#th-go');await p.waitForTimeout(500);console.log('go3:',await N('#th-note'));
 console.log('huy names:',JSON.stringify(await p.evaluate(pin=>window.__thu({a:'login',pin}).rows.map(r=>r.code.slice(-2)+':'+r.amount+':'+r.name),pin)));
+await p.click('#th-rbox summary');await p.fill('#th-res','1\tPB11070000052\t360.000\n2\tPB20050000099\t500.000\nPB20050000021 0 Đã thanh toán\nPB99990000001 200.000');
+await p.click('#th-rpush');console.log('rpush1:',await N('#th-note'));await p.click('#th-rpush');await p.waitForTimeout(300);console.log('rpush2:',await N('#th-note'));
+console.log('kha:',JSON.stringify(await p.evaluate(pin=>window.__thu({a:'login',pin}).rows.map(r=>r.code.slice(-2)+':'+r.amount),await p.evaluate(()=>TH.ag[1].pin))));
 console.log('token leaked to thu?',JSON.stringify(await p.evaluate(()=>window.__thuTok)));
 console.log('errs',errs);await b.close()})();
