@@ -1208,6 +1208,28 @@ GS.push=async(id,b)=>{const m=await gMeta(id),v=await gVals(id,m,'A1:B');let L=0
   await gfetch('POST',SH+id+':batchUpdate',{requests:reqs});
   await gfetch('POST',SH+id+'/values:batchUpdate',{valueInputOption:'RAW',data:[{range:`${t}A${lab}`,values:[[b.label]]},{range:`${t}A${lab+1}:B${lab+n}`,values:rows.map(r=>[r[0],r[1]])}]});
   return{ok:true,added:n,skipped,from:lab,to:lab+n,name:m.name}};
+/* ----- sheet đại lý con (VTS): đánh dấu đơn anh đã lấy ----- */
+const SUB_MARK='A SON',ORANGE={red:1,green:.75,blue:.45};
+async function subMap(){const id=sheetIdFrom(SUB.link);if(!id||!HAS_G)return null;const m=await gMeta(id),v=await gVals(id,m,'A1:D');const map={};
+  v.forEach((r,i)=>{const c=String((r||[])[0]||'').trim().toUpperCase();if(!/^[A-Z]{2}\d{8,}/.test(c))return;map[c]={i,amt:Calc.num(r[1]),chk:r[2]===''||r[2]==null?null:Calc.num(r[2]),d:String(r[3]||'').trim()}});return{id,m,map}}
+async function subMark(codes){const S=await subMap();if(!S)return{marked:[],taken:[]};const marked=[],taken=[];
+  codes.forEach(c=>{const x=S.map[c];if(!x)return;if(x.d&&Calc.strip(x.d)!==Calc.strip(SUB_MARK)){taken.push([c,x.d]);return}marked.push(x.i)});
+  if(marked.length){await gfetch('POST',SH+S.id+'/values:batchUpdate',{valueInputOption:'RAW',data:marked.map(i=>({range:`'${S.m.tab}'!D${i+1}`,values:[[SUB_MARK]]}))});
+    await gfetch('POST',SH+S.id+':batchUpdate',{requests:marked.map(i=>({repeatCell:{range:{sheetId:S.m.sid,startRowIndex:i,endRowIndex:i+1,startColumnIndex:0,endColumnIndex:4},cell:{userEnteredFormat:{backgroundColor:ORANGE}},fields:'userEnteredFormat.backgroundColor'}}))})}
+  return{marked:marked.length,taken,name:S.m.name}}
+/* trả về: xóa màu + tên (còn cước); rem: {mã: số còn lại} để sửa SỐTIỀN khi đóng thiếu */
+async function subUnmark(codes,rem){const S=await subMap();if(!S)return{done:0};rem=rem||{};const idx=[],data=[];
+  codes.forEach(c=>{const x=S.map[c];if(!x||Calc.strip(x.d)!==Calc.strip(SUB_MARK))return;idx.push(x.i);data.push({range:`'${S.m.tab}'!D${x.i+1}`,values:[['']]});if(rem[c]>0)data.push({range:`'${S.m.tab}'!B${x.i+1}`,values:[[rem[c]]]})});
+  if(idx.length){await gfetch('POST',SH+S.id+'/values:batchUpdate',{valueInputOption:'RAW',data});
+    await gfetch('POST',SH+S.id+':batchUpdate',{requests:idx.map(i=>({repeatCell:{range:{sheetId:S.m.sid,startRowIndex:i,endRowIndex:i+1,startColumnIndex:0,endColumnIndex:4},cell:{userEnteredFormat:{}},fields:'userEnteredFormat.backgroundColor'}}))})}
+  return{done:idx.length,name:S.m.name}}
+/* đóng thiếu: dòng sổ giữ phần đã đóng (C = đã đóng), chèn dòng mới ngay dưới với phần còn lại vào kho */
+GS.split=async(id,b)=>{const m=await gMeta(id),v=await gVals(id,m,'A1:D'),name=Calc.strip(b.name||''),jobs=[];
+  (b.rows||[]).forEach(([code,paid,rest])=>{code=String(code).toUpperCase();let i=-1;v.forEach((r,k)=>{if(String(r[1]||'').trim().toUpperCase()===code&&(!name||Calc.strip(r[3]||'')===name))i=k});if(i>=0)jobs.push({i,lot:String(v[i][0]||''),code,paid,rest})});
+  jobs.sort((a,b)=>b.i-a.i);
+  for(const j of jobs){await gfetch('POST',SH+id+':batchUpdate',{requests:[{insertDimension:{range:{sheetId:m.sid,dimension:'ROWS',startIndex:j.i+1,endIndex:j.i+2},inheritFromBefore:false}}]});
+    await gfetch('POST',SH+id+'/values:batchUpdate',{valueInputOption:'RAW',data:[{range:`'${m.tab}'!C${j.i+1}`,values:[[j.paid]]},{range:`'${m.tab}'!A${j.i+2}:C${j.i+2}`,values:[[j.lot,j.code,j.rest]]}]})}
+  return{ok:true,done:jobs.length,name:m.name}};
 function subRows(){const P=loParts();return P.ok.filter(r=>r.c.rem>=(SUB.min||400000)).map(r=>[r.code,r.c.rem])}
 let subArm=0;
 $('l-sub').onclick=async()=>{const rows=subRows();if(!rows.length){toast('Check cước trước, hoặc không có đơn từ '+short(SUB.min||400000)+' trở lên');return}
@@ -1298,7 +1320,9 @@ const SEL={agents:new Set(),lots:new Set()};let fK='';
 function kSel(){return fK==='x'?(parseInt($('f-kx').value,10)||0):(fK?+fK:0)}
 const BANDS=[['≤500K',0,500000],['500K–1Tr',500000,1000000],['1Tr–2Tr',1000000,2000000],['2Tr–4Tr',2000000,4000000],['4Tr–7Tr',4000000,7000000],['7Tr–10Tr',7000000,10000000],['>10Tr',10000000,1e12]];
 const short=n=>n>=1e6?(Math.round(n/1e5)/10+'Tr').replace('.',','):Math.round(n/1e3)+'K';
-function basePool(){return stockRows().filter(r=>!TAKEN.has(r.code)&&!CHK_BAD.has(r.code)&&(!SEL.agents.size||SEL.agents.has(agentOf(r.lot)))&&(!SEL.lots.size||SEL.lots.has(r.lot)))}
+let SUBM=store.get('subm',null);
+async function subRefresh(){try{const S=await subMap();if(!S)return;SUBM={};Object.entries(S.map).forEach(([c,x])=>{SUBM[c]=(x.d&&Calc.strip(x.d)!==Calc.strip(SUB_MARK))||x.chk===0?'x':'v'});store.set('subm',SUBM);renderLoc()}catch(e){}}
+function basePool(){return stockRows().filter(r=>!(SUBM&&SUBM[r.code]==='x')&&!TAKEN.has(r.code)&&!CHK_BAD.has(r.code)&&(!SEL.agents.size||SEL.agents.has(agentOf(r.lot)))&&(!SEL.lots.size||SEL.lots.has(r.lot)))}
 function pool(){const mn=Calc.num($('f-min').value),mx=Calc.num($('f-max').value),xa=Calc.num($('f-xmin').value),xb=Calc.num($('f-xmax').value);
   return basePool().filter(r=>(!mn||r.amount>=mn)&&(!mx||r.amount<=mx)&&!(xa&&xb&&r.amount>=xa&&r.amount<=xb))}
 function renderLoc(){
@@ -1349,8 +1373,8 @@ function runLoc(again){const tg=Calc.num($('f-target').value);if(!tg){toast('Nh�
 function renderPick(){const tg=Calc.num($('f-target').value),s=PICK.reduce((t,r)=>t+r.amount,0);
   $('f-stats').innerHTML=`<div class="stat"><small>Số đơn</small><b>${PICK.length}</b></div><div class="stat"><small>Tổng</small><b>${Calc.dots(s)}</b></div><div class="stat"><small>Còn thiếu so với ${short(tg)}</small><b>${Calc.dots(tg-s)}</b></div>`;
   const ck=PICK.some(r=>r.rem!=null);
-  $('f-tbl').innerHTML='<tr><th>#</th><th>Mã</th><th style="text-align:right">Tiền</th><th>Đợt</th>'+(ck?'<th style="text-align:right">Cước</th>':'')+'</tr>'+PICK.map((r,i)=>`<tr${r.rem!=null&&r.rem!==r.amount?' class="warn"':''}><td>${i+1}</td><td>${r.code}</td><td class="n">${Calc.dots(r.amount)}</td><td>${esc(r.lot)}</td>${ck?`<td class="n">${r.rem==null?'—':Calc.dots(r.rem)}</td>`:''}</tr>`).join('');$('f-note').textContent=''}
-$('f-load').onclick=async()=>{$('f-kho').textContent='Đang tải kho…';try{const j=await api({action:'stock'});STOCK={at:new Date().toLocaleString('vi-VN'),name:j.name,rows:j.rows.map(r=>({row:r[0],lot:r[1],code:r[2],amount:r[3]}))};store.set('stock',STOCK);TAKEN.clear();store.set('taken',[]);CHK_BAD.clear();store.set('chkbad',[]);renderLoc();nhapLoad(true)}catch(e){$('f-kho').textContent='Không tải được kho: '+e.message;}};
+  $('f-tbl').innerHTML='<tr><th>#</th><th>Mã</th><th style="text-align:right">Tiền</th><th>Đợt</th>'+(ck?'<th style="text-align:right">Cước</th>':'')+'</tr>'+PICK.map((r,i)=>`<tr${r.rem!=null&&r.rem!==r.amount?' class="warn"':''}><td>${i+1}</td><td>${r.code}${SUBM&&SUBM[r.code]==='v'?' <span class="hint" title="đang ở sheet đại lý con">VTS</span>':''}</td><td class="n">${Calc.dots(r.amount)}</td><td>${esc(r.lot)}</td>${ck?`<td class="n">${r.rem==null?'—':Calc.dots(r.rem)}</td>`:''}</tr>`).join('');$('f-note').textContent=''}
+$('f-load').onclick=async()=>{$('f-kho').textContent='Đang tải kho…';try{const j=await api({action:'stock'});STOCK={at:new Date().toLocaleString('vi-VN'),name:j.name,rows:j.rows.map(r=>({row:r[0],lot:r[1],code:r[2],amount:r[3]}))};store.set('stock',STOCK);TAKEN.clear();store.set('taken',[]);CHK_BAD.clear();store.set('chkbad',[]);renderLoc();nhapLoad(true);subRefresh()}catch(e){$('f-kho').textContent='Không tải được kho: '+e.message;}};
 $('f-chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('f-target').value=Calc.dots(+b.dataset.v);renderLoc()};
 let fTy=store.get('fty','');function fRateFill(){const r=rateFor($('f-name').value,fTy);if(r!=null)$('f-rate').value=pctS(r)}
 $('f-ty').onclick=e=>{const b=e.target.closest('button');if(!b)return;fTy=b.dataset.t;store.set('fty',fTy);fRateFill();renderLoc()};
@@ -1460,7 +1484,10 @@ $('f-nhap').onclick=async()=>{const nm=Calc.strip($('f-name').value);if(!PICK.le
   nhArm=0;$('f-note').textContent='Đang ghi nháp…';const s0=PICK.reduce((t,r)=>t+r.amount,0),txt=PICK.map(r=>r.code+'\t'+Calc.dots(r.amount)).join('\n')+'\nTổng\t'+Calc.dots(s0);
   try{const j=await api({action:'draft',name:nm,codes:PICK.map(r=>r.code),itag:iTag(fTy,pNum($('f-rate').value))});PICK.forEach(r=>TAKEN.add(r.code));store.set('taken',[...TAKEN]);
     $('f-note').textContent=`Đã ghi nháp ${j.done} mã "${j.tag}" trong "${j.name}".`+(j.taken.length?` ${j.taken.length} mã đã có người giữ: ${j.taken.map(x=>x[0].slice(-5)+' ('+x[1]+')').join(', ')} — kiểm lại trước khi gửi.`:'')+(j.missing.length?` ${j.missing.length} mã không thấy trong sổ.`:'');
-    renderLoc();if(!j.taken.length)zaloText(txt);nhapLoad(true)}
+    renderLoc();
+    const vts=PICK.filter(r=>SUBM&&SUBM[r.code]==='v').map(r=>r.code);
+    if(vts.length){try{const sm=await subMark(vts);$('f-note').textContent+=` Sheet "${sm.name}": tô cam + ghi "${SUB_MARK}" ${sm.marked} mã`+(sm.taken.length?`; ${sm.taken.length} mã đại lý con đã lấy trước: ${sm.taken.map(x=>x[0].slice(-5)+' ('+x[1]+')').join(', ')} — bỏ các mã này khỏi tin gửi khách!`:'.')}catch(e){$('f-note').textContent+=' Chưa đánh dấu được trên sheet đại lý con: '+e.message}}
+    if(!j.taken.length)zaloText(txt);nhapLoad(true)}
   catch(e){$('f-note').textContent='Không ghi được nháp: '+e.message}};
 let NH=[];
 function nhapGroups(){const g={};NH.forEach(r=>{const tag=r[4];(g[tag]=g[tag]||{tag,name:Calc.strip(tag.split(' ')[0]),rows:[],age:nhapAge(tag)}).rows.push(r)});return Object.values(g).sort((a,b)=>b.age-a.age)}
@@ -1474,7 +1501,7 @@ let nbArm='';
 $('nh-list').onclick=async e=>{const b=e.target.closest('button[data-a]');if(!b)return;const k=b.closest('.nh-g').dataset.k,rows=NH.filter(r=>r[4]===k);
   if(b.dataset.a==='bank'){bsFromNhap(Calc.strip(k.split(' ')[0]),rows);return}
   if(nbArm!==k){nbArm=k;setTimeout(()=>{if(nbArm===k)nbArm=''},15000);$('nh-note').textContent=`Sẽ xóa nháp ${rows.length} mã "${k}", trả về kho. Bấm "Trả lượt này về kho" lần nữa để xác nhận.`;return}
-  nbArm='';try{const j=await api({action:'undraft',codes:rows.map(r=>r[2])});rows.forEach(r=>TAKEN.delete(r[2]));store.set('taken',[...TAKEN]);$('nh-note').textContent=`Đã trả ${j.done} mã "${k}" về kho.`;await nhapLoad(true);renderLoc()}catch(e2){$('nh-note').textContent='Không trả được: '+e2.message}};
+  nbArm='';try{const j=await api({action:'undraft',codes:rows.map(r=>r[2])});try{await subUnmark(rows.map(r=>r[2]))}catch(e){}rows.forEach(r=>TAKEN.delete(r[2]));store.set('taken',[...TAKEN]);$('nh-note').textContent=`Đã trả ${j.done} mã "${k}" về kho.`;await nhapLoad(true);renderLoc()}catch(e2){$('nh-note').textContent='Không trả được: '+e2.message}};
 function nhapCanAuto(){return (HAS_G&&GSHEET&&GSHEET.id&&G.tok)||(!HAS_G&&BR.url&&BR.key)}
 setTimeout(()=>{if(nhapCanAuto())nhapLoad(true)},1500);setInterval(()=>{if(nhapCanAuto())nhapLoad(true);else if(NH.length)renderNhap()},10*60*1000);
 /* ===== Bank từ sổ ===== */
@@ -1495,15 +1522,20 @@ $('bs-nhap').onclick=async()=>{const name=Calc.strip($('bs-name').value);if(!nam
   try{const j=await api({action:'drafts',name});if(!j.rows.length){$('bs-note').textContent=`${name} không có đơn nháp nào trong "${j.name}".`;return}bsFromNhap(name,j.rows)}catch(e){$('bs-note').textContent='Không lấy được: '+e.message}};
 let bbArm=0;
 $('bs-back').onclick=async()=>{if(!BACK.length)return;if(!bbArm){bbArm=1;setTimeout(()=>bbArm=0,15000);$('bs-note').textContent=`Sẽ xóa nháp ${BACK.length} mã khách chưa làm (${BACK.map(c=>c.slice(-5)).join(', ')}), trả về kho. Bấm lần nữa để xác nhận.`;return}
-  bbArm=0;try{const j=await api({action:'undraft',codes:BACK});BACK.forEach(c=>TAKEN.delete(c));store.set('taken',[...TAKEN]);$('bs-note').textContent=`Đã trả ${j.done} mã về kho.`;BACK=[];$('bs-back').hidden=true;nhapLoad(true)}catch(e){$('bs-note').textContent='Không trả được: '+e.message}};
+  bbArm=0;try{const j=await api({action:'undraft',codes:BACK});try{await subUnmark(BACK)}catch(e){}BACK.forEach(c=>TAKEN.delete(c));store.set('taken',[...TAKEN]);$('bs-note').textContent=`Đã trả ${j.done} mã về kho.`;BACK=[];$('bs-back').hidden=true;nhapLoad(true)}catch(e){$('bs-note').textContent='Không trả được: '+e.message}};
 $('bs-check').onclick=()=>{const codes=(window._bank?.rows||[]).map(r=>r.code);if(!codes.length){toast('Chưa có mã');return}
   if(!HAS_NATIVE){$('bs-note').textContent='Check cước thẳng chỉ có trên app Android. Bản web: dùng Trạm check rồi bỏ tay các mã còn cước.';return}
   window.__sdsTarget='bank';$('bs-note').textContent='Đang check cước…';Native.check(JSON.stringify(codes),$('l-sv').value||'')};
-window.bankChkDone=R=>{const bad=(R.rows||[]).filter(r=>!(r.rem===0&&!/lỗi|error/i.test(r.st)));const badSet=new Set(bad.map(r=>r.code));
-  if(R.stop&&!R.rows.length){$('bs-note').textContent=R.stop;return}
-  const keep=$('b-in').value.split('\n').filter(l=>{const m=l.toUpperCase().match(/[A-Z]{2}\d{8,14}/);return!m||!badSet.has(m[0])});$('b-in').value=keep.join('\n');renderBank();
+window.PART={};
+window.bankChkDone=R=>{if(R.stop&&!R.rows.length){$('bs-note').textContent=R.stop;return}
+  const orig={};$('b-in').value.split('\n').forEach(l=>{const m=l.toUpperCase().match(/([A-Z]{2}\d{8,14})\D+([\d.,]{4,})/);if(m)orig[m[1]]=Calc.num(m[2])});
+  const part=(R.rows||[]).filter(r=>r.rem>0&&orig[r.code]&&r.rem<orig[r.code]&&!/lỗi|error/i.test(r.st||''));const partSet=new Set(part.map(r=>r.code));
+  const bad=(R.rows||[]).filter(r=>!partSet.has(r.code)&&!(r.rem===0&&!/lỗi|error/i.test(r.st)));const badSet=new Set(bad.map(r=>r.code));
+  window.PART={};part.forEach(r=>window.PART[r.code]={orig:orig[r.code],rem:r.rem,paid:orig[r.code]-r.rem});
+  const keep=$('b-in').value.split('\n').filter(l=>{const m=l.toUpperCase().match(/[A-Z]{2}\d{8,14}/);return!m||!badSet.has(m[0])}).map(l=>{const m=l.toUpperCase().match(/[A-Z]{2}\d{8,14}/);const P=m&&window.PART[m[0]];
+    return P?l.replace(/(\b[A-Z]{2}\d{8,14}\b\D+)([\d.,]{4,})/i,(x,a)=>a+Calc.dots(P.paid)):l});$('b-in').value=keep.join('\n');renderBank();
   BACK=BS&&BS.nhap?bad.filter(r=>r.rem>0&&BS.rows.some(x=>x[2]===r.code)).map(r=>r.code):[];$('bs-back').hidden=!BACK.length;
-  $('bs-note').textContent=(bad.length?`Đã bỏ ${bad.length} mã khách chưa đóng hoặc lỗi: ${bad.map(r=>r.code.slice(-5)+(r.rem?' còn '+Calc.dots(r.rem):' lỗi')).join(', ')}.`:'Tất cả mã đã đóng xong (0đ). Bấm Gửi bank & chốt.')+(BACK.length?' Mã còn cước: bấm "Trả về kho".':'')};
+  $('bs-note').textContent=(bad.length?`Đã bỏ ${bad.length} mã khách chưa đóng hoặc lỗi: ${bad.map(r=>r.code.slice(-5)+(r.rem?' còn '+Calc.dots(r.rem):' lỗi')).join(', ')}.`:'Tất cả mã đã đóng xong (0đ). Bấm Gửi bank & chốt.')+(BACK.length?' Mã còn cước: bấm "Trả về kho".':'')+(part.length?` Đóng thiếu ${part.length} mã (tính bank phần đã đóng, phần còn lại về kho khi chốt): ${part.map(r=>r.code.slice(-5)+' đóng '+Calc.dots(window.PART[r.code].paid)+' / còn '+Calc.dots(r.rem)).join(', ')}.`:'')};
 let bsArm=0;
 $('bs-settle').onclick=async()=>{const res=window._bank,name=Calc.strip($('b-name').value);if(!res||!res.rows.length||!name){toast('Chưa có bank để ghi');return}
   if(res.rows.some(r=>!r.rate)){toast('Có mã chưa có %');return}
@@ -1513,7 +1545,10 @@ $('bs-settle').onclick=async()=>{const res=window._bank,name=Calc.strip($('b-nam
     const today=new Date().toLocaleDateString('vi-VN'),L=[[today,name,'Bank',res.net-Calc.num($('b-tru').value),`${res.rows.length} đơn · tổng ${Calc.dots(res.total)}`]];
     if(Calc.num($('b-ung').value))L.push([today,name,'Đã ứng',-Calc.num($('b-ung').value),'ghi kèm bank']);
     try{await api({action:'ledgerAdd',rows:L})}catch(e){}
-    $('bs-note').textContent=`Đã ghi ${j.done} mã trong "${j.name}"`+(j.taken.length?`; ${j.taken.length} mã đã có người khác: ${j.taken.map(x=>x[0].slice(-5)+' ('+x[1]+')').join(', ')}`:'')+(j.missing.length?`; ${j.missing.length} mã không thấy trong sổ`:'')+'. Đã cộng công nợ.';
+    const parts=res.rows.filter(r=>window.PART&&window.PART[r.code]).map(r=>[r.code,window.PART[r.code].paid,window.PART[r.code].rem]);let partNote='';
+    if(parts.length){try{const sp=await api({action:'split',name,rows:parts});const rem={};parts.forEach(p=>rem[p[0]]=p[2]);try{await subUnmark(parts.map(p=>p[0]),rem)}catch(e){}
+      partNote=` Đóng thiếu: tách ${sp.done} mã, phần còn lại đã về kho.`;window.PART={}}catch(e){partNote=' Chưa tách được mã đóng thiếu: '+e.message}}
+    $('bs-note').textContent=`Đã ghi ${j.done} mã trong "${j.name}"`+(j.taken.length?`; ${j.taken.length} mã đã có người khác: ${j.taken.map(x=>x[0].slice(-5)+' ('+x[1]+')').join(', ')}`:'')+(j.missing.length?`; ${j.missing.length} mã không thấy trong sổ`:'')+'. Đã cộng công nợ.'+partNote;
     zaloText($('b-msg').textContent);nhapLoad(true)}catch(e){$('bs-note').textContent='Không ghi được: '+e.message}};
 /* ===== Đại lý từ sổ ===== */
 $('ds-list').onclick=async()=>{$('ds-note').textContent='Đang tải các lô…';try{const j=await api({action:'lots'});const L=j.lots.slice(-30).reverse();$('ds-lots').innerHTML=L.map(([a,n])=>`<button data-l="${esc(a)}">${esc(a)} · ${n}</button>`).join('');$('ds-note').textContent=`${j.lots.length} lô trong "${j.name}" (hiện 30 lô mới nhất). Bấm lô để lấy.`}catch(e){$('ds-note').textContent='Không tải được: '+e.message}};
