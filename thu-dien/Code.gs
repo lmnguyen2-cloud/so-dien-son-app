@@ -135,8 +135,8 @@ const API = {
   report(b) {
     const a = agentByPin_(b.pin), v = rows_(agentTab_(a.src)), d = {};
     v.forEach(r => { if (r[4] !== DONE) return; const t = tTxt_(r[5]), k = dayKey_(t); if (!k) return;
-      (d[k] = d[k] || { day: t.slice(0, 10), n: 0, sum: 0, items: [] }); d[k].n++; d[k].sum += +r[3] || 0; d[k].items.push([String(r[1]), String(r[2]), +r[3] || 0, t.slice(11)]); });
-    return { days: Object.keys(d).sort().reverse().slice(0, +b.limit || 62).map(k => { d[k].items.sort((x, y) => x[3] < y[3] ? -1 : 1); return d[k]; }) };
+      (d[k] = d[k] || { day: t.slice(0, 10), n: 0, sum: 0, items: [] }); d[k].n++; d[k].sum += +r[3] || 0; d[k].items.push([String(r[1]), String(r[2]), +r[3] || 0, t.slice(11), String(r[7] || ''), kyTxt_(r[0])]); });
+    return { days: Object.keys(d).sort().reverse().slice(0, Math.min(+b.limit || 62, 400)).map(k => { d[k].items.sort((x, y) => x[3] < y[3] ? -1 : 1); return d[k]; }) };
   },
   // ----- chủ -----
   adminTrack(b) {

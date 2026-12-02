@@ -96,8 +96,14 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 <div class="sheet" id="sh-rep" hidden><div>
   <div class="top"><h2 style="margin:0">Báo cáo thu theo ngày</h2><button class="icon" data-close>✕</button></div>
   <div class="stats"><div class="stat ok"><small id="r-td-n">Hôm nay</small><b id="r-td"></b></div><div class="stat"><small id="r-7-n">7 ngày</small><b id="r-7"></b></div></div>
-  <div id="r-list" style="display:grid;gap:8px"></div>
+  <div class="seg" id="r-quick"><button data-q="today">Hôm nay</button><button data-q="7">7 ngày</button><button data-q="month">Tháng này</button><button data-q="all">Tất cả</button></div>
+  <div class="row"><label>Từ ngày<input type="date" id="r-from"></label><label>Đến ngày<input type="date" id="r-to"></label></div>
+  <div class="row"><label>Số tiền từ<input id="r-min" inputmode="numeric" placeholder="0"></label><label>Đến<input id="r-max" inputmode="numeric" placeholder="không giới hạn"></label></div>
+  <input id="r-q" placeholder="Lọc theo mã, tên hoặc địa chỉ" autocomplete="off">
+  <div class="stat"><small id="r-f-n">Đang lọc</small><b id="r-f"></b></div>
+  <div class="row"><button class="btn" id="r-xls">Xuất Excel</button><button class="btn ghost" id="r-share">Gửi file Excel</button></div>
   <div id="r-msg"></div>
+  <div id="r-list" style="display:grid;gap:8px"></div>
 </div></div>
 
 <!-- Cài đặt -->
@@ -298,12 +304,65 @@ $('sh-btn').onclick=()=>{if(!HAS||!Native.trackStart){msg('main-msg','Chỉ có 
 let shArm=0;setInterval(()=>{if(!$('v-main').hidden)shiftUI()},30000);
 
 /* ---------- báo cáo ---------- */
+let REP=null;
+const isoD=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,dayIso=t=>t.slice(6,10)+'-'+t.slice(3,5)+'-'+t.slice(0,2);
+const numIn=v=>{const n=parseInt(String(v||'').replace(/[^\d]/g,''),10);return isNaN(n)?null:n};
+function repQuick(q){const t=new Date();let f=new Date(t);if(q==='7')f.setDate(t.getDate()-6);else if(q==='month')f=new Date(t.getFullYear(),t.getMonth(),1);
+  $('r-from').value=q==='all'?'':isoD(f);$('r-to').value=q==='all'?'':isoD(t);document.querySelectorAll('#r-quick button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.q===q)));repRender()}
+function repRows(){if(!REP)return[];const f=$('r-from').value,t=$('r-to').value,mn=numIn($('r-min').value),mx=numIn($('r-max').value);
+  const nq=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d'),q=nq($('r-q').value.trim());const out=[];
+  REP.days.forEach(d=>{const di=dayIso(d.day);if(f&&di<f)return;if(t&&di>t)return;
+    d.items.forEach(x=>{if(mn!=null&&x[2]<mn)return;if(mx!=null&&x[2]>mx)return;if(q&&!(nq(x[0]).includes(q)||nq(x[1]).includes(q)||nq(x[4]).includes(q)))return;out.push({day:d.day,time:x[3],code:x[0],name:x[1],amt:x[2],addr:x[4]||'',ky:x[5]||''})})});
+  return out}
+function repRender(){if(!REP)return;const rows=repRows(),by={};rows.forEach(r=>(by[r.day]=by[r.day]||[]).push(r));
+  $('r-f-n').textContent=`Đang lọc · ${rows.length} hộ`;$('r-f').textContent=dots(rows.reduce((t,r)=>t+r.amt,0));
+  const days=Object.keys(by);$('r-xls').disabled=$('r-share').disabled=!rows.length;
+  $('r-list').innerHTML=days.length?days.map((d,i)=>{const it=by[d];return `<details class="day"${i?'':' open'}><summary><span>${esc(d)} · ${it.length} hộ</span><span style="font-family:var(--mono)">${dots(it.reduce((t,r)=>t+r.amt,0))}</span></summary><table>${it.map(x=>`<tr><td>${esc(x.time)}</td><td>${esc(x.code.slice(-5))} ${esc(x.name)}</td><td class="n">${dots(x.amt)}</td></tr>`).join('')}</table></details>`}).join(''):'<p class="muted">Không có hộ nào khớp bộ lọc.</p>'}
+['r-from','r-to','r-min','r-max','r-q'].forEach(id=>$(id).addEventListener('input',()=>{if(id==='r-from'||id==='r-to')document.querySelectorAll('#r-quick button').forEach(b=>b.setAttribute('aria-pressed','false'));repRender()}));
+['r-min','r-max'].forEach(id=>$(id).addEventListener('change',()=>{const n=numIn($(id).value);$(id).value=n==null?'':dots(n)}));
+$('r-quick').onclick=e=>{const b=e.target.closest('button');if(b)repQuick(b.dataset.q)};
 $('open-rep').onclick=async()=>{$('sh-rep').hidden=false;msg('r-msg','Đang tải…','okm');
-  try{const j=await call('report',{pin:PIN});const today=stamp(new Date()).slice(0,10),wk=Date.now()-7*864e5;
-    const td=j.days.find(d=>d.day===today)||{n:0,sum:0},w=j.days.filter(d=>apMs(d.day+' 23:59')>=wk);
+  try{REP=await call('report',{pin:PIN,limit:400});const today=stamp(new Date()).slice(0,10),wk=Date.now()-7*864e5;
+    const td=REP.days.find(d=>d.day===today)||{n:0,sum:0},w=REP.days.filter(d=>apMs(d.day+' 23:59')>=wk);
     $('r-td-n').textContent=`Hôm nay · ${td.n} hộ`;$('r-td').textContent=dots(td.sum);$('r-7-n').textContent=`7 ngày · ${w.reduce((t,d)=>t+d.n,0)} hộ`;$('r-7').textContent=dots(w.reduce((t,d)=>t+d.sum,0));
-    $('r-list').innerHTML=j.days.length?j.days.map((d,i)=>`<details class="day"${i?'':' open'}><summary><span>${esc(d.day)} · ${d.n} hộ</span><span style="font-family:var(--mono)">${dots(d.sum)}</span></summary><table>${d.items.map(x=>`<tr><td>${esc(x[3])}</td><td>${esc(x[0].slice(-5))} ${esc(x[1]||'')}</td><td class="n">${dots(x[2])}</td></tr>`).join('')}</table></details>`).join(''):'<p class="muted">Chưa thu hộ nào.</p>';msg('r-msg','')}
+    msg('r-msg','');if(!$('r-from').value&&!$('r-to').value)repQuick('month');else repRender()}
   catch(e){msg('r-msg',e.message)}};
+
+/* ---------- xuất Excel (xlsx tự dựng, không cần mạng) ---------- */
+const XW=(()=>{const T=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;T[n]=c>>>0}
+  const crc=u=>{let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=T[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+  function zip(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;const w16=(a,v)=>a.push(v&255,(v>>8)&255),w32=(a,v)=>a.push(v&255,(v>>8)&255,(v>>16)&255,(v>>>24)&255);
+    files.forEach(([n,t])=>{const nm=enc.encode(n),d=enc.encode(t),c=crc(d),h=[];w32(h,0x04034b50);w16(h,20);w16(h,0x0800);w16(h,0);w16(h,0);w16(h,0);w32(h,c);w32(h,d.length);w32(h,d.length);w16(h,nm.length);w16(h,0);
+      parts.push(new Uint8Array(h),nm,d);const e=[];w32(e,0x02014b50);w16(e,20);w16(e,20);w16(e,0x0800);w16(e,0);w16(e,0);w16(e,0);w32(e,c);w32(e,d.length);w32(e,d.length);w16(e,nm.length);w16(e,0);w16(e,0);w16(e,0);w16(e,0);w32(e,0);w32(e,off);cd.push(new Uint8Array(e),nm);off+=h.length+nm.length+d.length});
+    const cdl=cd.reduce((s,a)=>s+a.length,0),z=[];w32(z,0x06054b50);w16(z,0);w16(z,0);w16(z,files.length);w16(z,files.length);w32(z,cdl);w32(z,off);w16(z,0);
+    const all=parts.concat(cd,[new Uint8Array(z)]),len=all.reduce((s,a)=>s+a.length,0),u=new Uint8Array(len);let p=0;all.forEach(a=>{u.set(a,p);p+=a.length});return u}
+  const xe=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  /* rows: mảng ô; ô = giá trị hoặc {v,s,f}; s:1 đậm, 2 số, 3 đậm số; f = công thức */
+  function book(sheet,rows,widths){const L=i=>String.fromCharCode(65+i);
+    const sd=rows.map((r,i)=>`<row r="${i+1}">`+r.map((c,j)=>{if(c==null||c==='')return'';const o=typeof c==='object'?c:{v:c},ref=L(j)+(i+1),st=o.s?` s="${o.s}"`:'';
+      if(o.f)return`<c r="${ref}"${st}><f>${xe(o.f)}</f>${o.v!=null?`<v>${o.v}</v>`:''}</c>`;return typeof o.v==='number'?`<c r="${ref}"${st}><v>${o.v}</v></c>`:`<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${xe(o.v)}</t></is></c>`}).join('')+'</row>').join('');
+    const cols='<cols>'+widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols>';
+    const ws=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${sd}</sheetData></worksheet>`;
+    const st='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+    return zip([['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+      ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+      ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xe(sheet)}" sheetId="1" r:id="rId1"/></sheets><calcPr fullCalcOnLoad="1"/></workbook>`],
+      ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+      ['xl/worksheets/sheet1.xml',ws],['xl/styles.xml',st]])}
+  return{book}})();
+function repXlsx(){const rows=repRows();const f=$('r-from').value,t=$('r-to').value,mn=numIn($('r-min').value),mx=numIn($('r-max').value),q=$('r-q').value.trim();
+  const H=['STT','Ngày thu','Giờ','Mã KH','Tên KH','Địa chỉ','Kỳ','Số tiền'].map(v=>({v,s:1}));
+  const body=rows.map((r,i)=>[i+1,r.day,r.time,r.code,r.name,r.addr,r.ky,{v:r.amt,s:2}]),n=body.length,sum=rows.reduce((a,r)=>a+r.amt,0);
+  const cond=[f||t?`Ngày ${f?dayTxt(f):'…'} → ${t?dayTxt(t):'…'}`:'Mọi ngày',mn!=null||mx!=null?`Số tiền ${mn!=null?dots(mn):'0'} → ${mx!=null?dots(mx):'…'}`:'',q?`Tìm "${q}"`:''].filter(Boolean).join(' · ');
+  const all=[H,...body,[{v:'Tổng',s:1},'','',{v:`${n} hộ`,s:1},'','','',{f:`SUM(H2:H${n+1})`,v:sum,s:3}],[],[`Người thu: ${V.agent.name}${V.agent.phone?' · '+V.agent.phone:''}`],[`Bộ lọc: ${cond}`],[`Xuất lúc ${stamp(new Date())} từ app Thu Điện`]];
+  const u=XW.book('Da thu',all,[6,12,7,17,24,30,9,13]);let b='';for(let i=0;i<u.length;i+=0x8000)b+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));
+  const nm=V.agent.name.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/gi,'d').replace(/[^\w]+/g,'_').replace(/^_|_$/g,'');
+  return{name:`ThuDien_${nm}_${(f||'dau').replace(/-/g,'')}_${(t||'nay').replace(/-/g,'')}.xlsx`,b64:btoa(b),n,sum}}
+const dayTxt=iso=>iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4);
+function repExport(share){const x=repXlsx();if(!x.n){msg('r-msg','Không có hộ nào để xuất.');return}const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if(HAS&&Native.saveFile){Native.saveFile(x.name,x.b64,mime,!!share);msg('r-msg',`${share?'Đang mở chia sẻ':'Đã lưu'} ${x.name} (${x.n} hộ · ${dots(x.sum)}) — thư mục Download/ThuDien.`,'okm');return}
+  const a=document.createElement('a');a.href='data:'+mime+';base64,'+x.b64;a.download=x.name;document.body.appendChild(a);a.click();a.remove();msg('r-msg',`Đã tải ${x.name}.`,'okm')}
+$('r-xls').onclick=()=>repExport(false);$('r-share').onclick=()=>repExport(true);
 window.__openCode=c=>{if(V&&V.rows.find(r=>r.code===c)){document.querySelectorAll('.sheet').forEach(x=>x.hidden=true);openItem(c)}};
 
 if(PIN&&V){$('v-login').hidden=true;$('v-main').hidden=false;render();shiftUI();reload(true);if(HAS&&Native.takeCode){const c=Native.takeCode();if(c)setTimeout(()=>window.__openCode(c),300)}}

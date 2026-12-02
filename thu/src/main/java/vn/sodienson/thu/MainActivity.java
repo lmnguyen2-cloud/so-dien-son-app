@@ -183,6 +183,34 @@ public class MainActivity extends Activity {
     }
     @JavascriptInterface public void unschedule(String id) { AlarmReceiver.cancel(MainActivity.this, id); }
     @JavascriptInterface public String alarms() { return prefs().getString("alarms", "{}"); }
+    /** lưu file vào Download/ThuDien; share=true thì mở bảng chia sẻ (Zalo, Drive…) */
+    @JavascriptInterface public void saveFile(String name, String b64, String mime, boolean share) {
+      Runnable job = () -> {
+        try {
+          byte[] data = Base64.decode(b64, Base64.DEFAULT);
+          Uri uri = null;
+          if (Build.VERSION.SDK_INT >= 29) {
+            android.content.ContentValues cv = new android.content.ContentValues();
+            cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name); cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, mime);
+            cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/ThuDien");
+            uri = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            try (OutputStream o = getContentResolver().openOutputStream(uri)) { o.write(data); }
+          } else {
+            java.io.File dir = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "ThuDien"); dir.mkdirs();
+            try (java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(dir, name))) { o.write(data); }
+          }
+          final Uri u = uri;
+          runOnUiThread(() -> {
+            if (share && u != null) {
+              Intent i = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+              startActivity(Intent.createChooser(i, "Gửi file Excel"));
+            } else Toast.makeText(MainActivity.this, "Đã lưu " + name + " vào Download/ThuDien", Toast.LENGTH_LONG).show();
+          });
+        } catch (Exception e) { toast("Không lưu được: " + e.getMessage()); }
+      };
+      if (Build.VERSION.SDK_INT >= 29) new Thread(job).start();
+      else withPerms(new String[]{ Manifest.permission.WRITE_EXTERNAL_STORAGE }, job, () -> toast("Chưa cho phép lưu file"));
+    }
     @JavascriptInterface public void open(String url) { runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { toast("Không mở được bản đồ"); } }); }
     @JavascriptInterface public void toast(String t) { runOnUiThread(() -> Toast.makeText(MainActivity.this, t, Toast.LENGTH_SHORT).show()); }
     @JavascriptInterface public void copy(String t) {

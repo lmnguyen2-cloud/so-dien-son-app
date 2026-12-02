@@ -16,7 +16,7 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
       print(addr,png,c){window.__printed.push({addr,len:png.length,c});setTimeout(()=>window.__printDone('1',''),30)},
       locate(){setTimeout(()=>window.__loc('10.2251','103.9601','8',''),20)},_al:{},_tr:{on:false,buf:0,last:'',sent:0},
       trackStart(u,p){window.Native._tr={on:true,buf:0,last:'10.22,103.96,9,'+Date.now(),sent:0};window.__trackArgs=[u,p];setTimeout(()=>window.__track('1',''),10)},trackStop(){window.Native._tr.on=false;setTimeout(()=>window.__track('0',''),10)},
-      trackInfo(){return JSON.stringify(window.Native._tr)},schedule(id,w,t,x){window.Native._al[id]={w,t,x}},unschedule(id){delete window.Native._al[id]},alarms(){return JSON.stringify(window.Native._al)},open(u){window.__opened=u},takeCode(){return ''}};})();` });
+      trackInfo(){return JSON.stringify(window.Native._tr)},schedule(id,w,t,x){window.Native._al[id]={w,t,x}},unschedule(id){delete window.Native._al[id]},alarms(){return JSON.stringify(window.Native._al)},open(u){window.__opened=u},saveFile(n,b,m,sh){window.__saved={n,b,m,sh}},takeCode(){return ''}};})();` });
   const tmp = path.join(require('os').tmpdir(), 'thu-test.html'); fs.writeFileSync(tmp, html.replace('__THU_URL__', 'https://x/exec')); await p.goto('file://' + tmp); console.log('init errs', errs, await p.evaluate(() => typeof window.Native));
   const T = s => p.$eval(s, e => e.innerText.replace(/\n+/g, ' | '));
   await p.fill('#pin', '9'); await p.click('#go'); await p.waitForTimeout(100); console.log('sai PIN:', await T('#login-msg'));
@@ -53,6 +53,12 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
   await p.click('#sh-item [data-close]');await p.click('#flt button[data-f=appt]');console.log('tab hẹn:',await T('#list'));
   await p.click('.item[data-c="PB20050009999"]');await p.click('#d-done');await p.waitForTimeout(150);console.log('done→alarm:',JSON.stringify(await p.evaluate(()=>Object.keys(window.Native._al))),'| server',JSON.stringify(await p.evaluate(()=>{const r=window.__srv({a:'login',pin:'1111'}).rows.find(x=>x.code.endsWith('9999'));return [r.geo,r.addr,r.appt,r.done]})));
   await p.click('#sh-item [data-close]');await p.click('#open-rep');await p.waitForTimeout(150);console.log('báo cáo:',await T('#sh-rep .stats'),'|',await T('#r-list'));
+  await p.fill('#r-min','300000');await p.dispatchEvent('#r-min','change');console.log('lọc min:',await T('#r-f-n'),await T('#r-f'),'| ô',await p.$eval('#r-min',e=>e.value));
+  await p.fill('#r-max','1000000');await p.dispatchEvent('#r-max','input');console.log('lọc max:',await T('#r-f-n'),await T('#r-f'));
+  await p.fill('#r-max','');await p.dispatchEvent('#r-max','input');await p.fill('#r-q','van a');await p.dispatchEvent('#r-q','input');console.log('lọc tên:',await T('#r-f-n'));
+  await p.fill('#r-q','');await p.dispatchEvent('#r-q','input');
+  await p.click('#r-share');const sv=await p.evaluate(()=>window.__saved);console.log('xuất:',sv.n,sv.sh,await T('#r-msg'));require('fs').writeFileSync(process.env.XOUT||'/tmp/thu.xlsx',Buffer.from(sv.b,'base64'));
+  await p.click('#r-quick button[data-q=all]');console.log('tất cả:',await T('#r-f-n'));
   if(process.env.SHOT2){await p.screenshot({path:process.env.SHOT2})}
   await p.click('#sh-rep [data-close]');
   console.log('docSo:', JSON.stringify(await p.evaluate(() => [docSo(452300), docSo(1005000), docSo(215000), docSo(21), docSo(1000015)])));
