@@ -39,7 +39,7 @@ await p.click('.nh-g.old button[data-a=back]');await p.click('.nh-g.old button[d
 await p.click('#t-bank');await p.fill('#bs-name','HT');await p.fill('#b-rate','2');await p.click('#bs-nhap');await p.waitForTimeout(250);
 console.log('b-in:',JSON.stringify(await p.$eval('#b-in',e=>e.value)));
 await p.click('#bs-check');await p.waitForTimeout(250);console.log('after check:',JSON.stringify(await p.$eval('#b-in',e=>e.value)),'|',await N('#bs-note'),'| back hidden',await p.$eval('#bs-back',e=>e.hidden));
-await p.click('#bs-back');await p.click('#bs-back');await p.waitForTimeout(300);console.log(await N('#bs-note'));
+if(await p.$eval('#bs-back',e=>!e.hidden)){await p.click('#bs-back');await p.click('#bs-back')}await p.waitForTimeout(300);console.log(await N('#bs-note'));
 await p.click('#bs-settle');await p.click('#bs-settle');await p.waitForTimeout(400);console.log(await N('#bs-note'));
 console.log('sheet:',JSON.stringify(await p.evaluate(()=>window.__T.Sheet1.map(r=>[r[1].slice(-2),r[3],r[4],r[7]||'',r[8]||'']))));
 console.log('banner sau:',await p.$eval('#nhap-warn',e=>e.hidden?'(ẩn)':e.innerText));
