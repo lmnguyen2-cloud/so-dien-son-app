@@ -579,7 +579,7 @@ function ratesSet_(rows) {
     <div class="btns"><button class="btn ghost" id="th-load">Tải tình hình thu</button><button class="btn ghost" id="th-src">Lấy nguồn từ sổ tháng</button></div>
     <div><label>Nguồn sẽ chuẩn bị</label><div class="chips" id="th-chips"></div></div>
     <label>Số luồng check cùng lúc<select id="th-w"><option value="1">1 (chậm, chắc)</option><option value="2">2</option><option value="4" selected>4 (nhanh ~4 lần)</option><option value="6">6</option></select></label>
-    <div class="btns"><button class="btn" id="th-go">Check cước &amp; gửi cho đại lý</button><button class="btn ghost" id="th-stop" hidden>Dừng sau nguồn này</button></div>
+    <div class="btns"><button class="btn" id="th-go">Check cước &amp; gửi cho đại lý</button><button class="btn ghost" id="th-stop" hidden>Dừng sau nguồn này</button><button class="btn ghost" id="th-reerr" hidden></button></div>
     <p class="hint">Check từng nguồn một, xong nguồn nào gửi ngay cho đại lý đó — đang chạy dở mà dừng thì các nguồn đã xong vẫn giữ.</p>
     <div class="tbl"><table id="th-sum"></table></div>
     <p class="hint" id="th-book"></p>
@@ -847,22 +847,32 @@ $('th-go').onclick=async()=>{const ky=$('th-ky').value.trim(),srcs=[...TH.sel];
   if(!/^\d{1,2}\/\d{4}$/.test(ky)){toast('Kỳ dạng 12/2026');return}if(!srcs.length||!TH.codes){toast('Bấm "Lấy nguồn từ sổ tháng" rồi chọn nguồn');return}
   const miss=srcs.filter(x=>!TH.ag.some(a=>Calc.strip(a.src)===x));if(miss.length){$('th-note').textContent=`Nguồn ${miss.join(', ')} chưa có đại lý — thêm đại lý và Lưu trước.`;return}
   if(!HAS_NATIVE){$('th-note').textContent='Check cước chỉ có trong app Android.';return}
-  TH.run={ky,queue:srcs.slice(),cur:null,out:[],zero:0,err:0,stopAfter:false,total:srcs.reduce((t,x)=>t+(TH.codes[x]||[]).length,0),doneCodes:0,t0:Date.now()};
+  TH.run={ky,queue:srcs.slice(),codesBy:TH.codes,errs:{},cur:null,out:[],zero:0,err:0,stopAfter:false,total:srcs.reduce((t,x)=>t+(TH.codes[x]||[]).length,0),doneCodes:0,t0:Date.now()};
   $('th-go').disabled=true;$('th-stop').hidden=false;thNext()};
+TH.errs=store.get('th_errs',{ky:'',map:{}});
+const SDSCoreKind=r=>{if(r.rem==null)return'err';if(/lỗi|không|sai|error|fail/i.test(r.st||'')&&!/thành công/i.test(r.st||''))return'err';return r.rem>0?'ok':'zero'};
+function thErrBtn(){const n=Object.values(TH.errs.map||{}).reduce((t,a)=>t+a.length,0);$('th-reerr').hidden=!n;$('th-reerr').textContent=`Check lại ${n} mã lỗi (kỳ ${TH.errs.ky})`}
+$('th-reerr').onclick=()=>{const map=TH.errs.map||{},srcs=Object.keys(map).filter(k=>map[k].length);if(!srcs.length)return;
+  if(!HAS_NATIVE){$('th-note').textContent='Check cước chỉ có trong app Android.';return}
+  TH.run={ky:TH.errs.ky,queue:srcs,codesBy:Object.assign({},map),errs:{},retry:true,cur:null,out:[],zero:0,err:0,stopAfter:false,doneCodes:0,t0:Date.now()};
+  $('th-go').disabled=true;$('th-reerr').hidden=true;$('th-stop').hidden=false;thNext()};
+thErrBtn();
 $('th-stop').onclick=()=>{if(TH.run){TH.run.stopAfter=true;$('th-stop').hidden=true;toast('Sẽ dừng sau nguồn đang check')}};
 function thNext(){const run=TH.run;if(!run)return;
   if(run.stopAfter||!run.queue.length){thFinish();return}
-  run.cur=run.queue.shift();const codes=TH.codes[run.cur]||[];
+  run.cur=run.queue.shift();const codes=run.codesBy[run.cur]||[];
   window.__sdsTarget='thu';$('th-note').textContent=`Nguồn ${run.cur} (${codes.length} mã)… đã xong ${run.out.length} nguồn.`;
   Native.check(JSON.stringify({codes,workers:+$('th-w').value||4}),$('l-sv').value||'')}
 window.thChkDone=async R=>{const run=TH.run;if(!run)return;const s=run.cur,m={};(R.rows||[]).forEach(r=>m[r.code]=r);
   if(R.stop&&!(R.rows||[]).length){run.out.push(`${s}: ${R.stop}`);run.stopAfter=true;thNext();return}
-  const rows=[];(TH.codes[s]||[]).forEach(c=>{const x=m[c];if(!x){run.err++;return}if(x.rem>0&&!/lỗi|error/i.test(x.st||''))rows.push([c,x.rem]);else if(x.rem===0)run.zero++;else run.err++});
-  run.doneCodes+=(TH.codes[s]||[]).length;
+  const rows=[],bad=[];(run.codesBy[s]||[]).forEach(c=>{const x=m[c];if(!x||x.rem==null||SDSCoreKind(x)==='err'){bad.push(c);return}if(x.rem>0)rows.push([c,x.rem]);else run.zero++});
+  run.err+=bad.length;if(bad.length)run.errs[s]=bad;run.doneCodes+=(run.codesBy[s]||[]).length;
   try{const j=await thCall('push',{src:s,ky:run.ky,rows});run.out.push(`${s}: +${j.added} mã${j.updated?`, cập nhật ${j.updated}`:''} (${Calc.dots(rows.reduce((t,r)=>t+r[1],0))})`)}catch(e){run.out.push(`${s}: lỗi gửi ${e.message}`)}
   if(R.stop){run.out.push('Dừng: '+R.stop);run.stopAfter=true}
   thNext()};
 async function thFinish(){const run=TH.run;TH.run=null;$('th-go').disabled=false;$('th-stop').hidden=true;if(!run)return;
+  if(run.retry){Object.keys(run.codesBy).forEach(k=>{if(!run.queue.includes(k))delete TH.errs.map[k]})}else TH.errs={ky:run.ky,map:{}};
+  Object.assign(TH.errs.map,run.errs);store.set('th_errs',TH.errs);thErrBtn();
   const min=Math.round((Date.now()-run.t0)/60000);
   $('th-note').textContent=`Kỳ ${run.ky} — ${run.out.join(' · ')}. Bỏ ${run.zero} mã đã 0đ`+(run.err?`, ${run.err} mã lỗi/không check được`:'')+(run.queue.length?`. Chưa làm: ${run.queue.join(', ')}`:'')+` (${min||'<1'} phút).`;
   try{thSum(await thCall('adminInfo'))}catch(e){}}
