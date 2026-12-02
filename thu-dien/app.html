@@ -92,7 +92,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 </div></div>
 
 <script>
-const DEFAULT_SERVER='__THU_URL__';
+const DEFAULT_SERVER='https://script.google.com/macros/s/AKfycbwmVB19VQ-KjOhs6zPpJwJmUi9mvgMSjIiHOn-s1nIKJqsRnOYdWQAYn_8Z6W8FsXe6gA/exec';
 const $=id=>document.getElementById(id);
 const ls={get(k,d){try{const v=localStorage.getItem('thu_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{v==null?localStorage.removeItem('thu_'+k):localStorage.setItem('thu_'+k,JSON.stringify(v))}catch(e){}}};
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

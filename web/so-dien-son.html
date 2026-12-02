@@ -813,7 +813,7 @@ $('p-save').onclick=async()=>{const ks=Object.keys(RATES).filter(k=>RATES[k].dir
 renderPct();
 
 /* ===== Thu tại nhà (app Thu Điện) ===== */
-const THU_URL_DEFAULT='__THU_URL__';
+const THU_URL_DEFAULT='https://script.google.com/macros/s/AKfycbwmVB19VQ-KjOhs6zPpJwJmUi9mvgMSjIiHOn-s1nIKJqsRnOYdWQAYn_8Z6W8FsXe6gA/exec';
 const TH={ag:store.get('th_ag',[]),srcs:store.get('th_srcs',[]),sel:new Set(store.get('th_sel',[])),run:null};
 (()=>{const d=new Date();$('th-ky').value=store.get('th_ky','')||`${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;$('th-key').value=store.get('th_key','');$('th-url').value=store.get('th_url','')||''})();
 ['th-ky','th-key','th-url'].forEach(id=>$(id).addEventListener('change',()=>store.set(id.replace('-','_'),$(id).value.trim())));

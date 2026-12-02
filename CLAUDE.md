@@ -19,7 +19,12 @@ App phục vụ việc kinh doanh bán lại hóa đơn tiền điện của anh
 - Sheet "Điện SON" (1EfdCK9PFXIjjdNJ2MXJL5Da1hyrorrjlLpqnDAUlc4g, tab data): link tự lấy đơn anh giao khách lẻ — A mã · B tiền · C % (cột "VTS") · D Tên Zalo · E Lock time · F check cước; dòng tên lô xen giữa.
 - `kho-don/` — trang "Kho đơn" cho đại lý tự lấy đơn bằng PIN (Apps Script web app: `Code.gs` + `Index.html`).
   Đã triển khai 27/11 ở dự án Apps Script "Kho đơn Điện Sơn" (tài khoản lm.nguyen2@gmail.com; sổ T11 của taso.kem99 đang mở quyền sửa theo link): https://script.google.com/macros/s/AKfycbx493omj2WjKgbBqoDZY9snFKDjuiZB2epM4It4zZuHrSVbjWafgc2DSWj3tIa--GVS/exec — mã quản lý chỉ anh giữ, không ghi vào kho mã. Test: `node kho-don/test.js`, `node kho-don/test-ui.js`.
-- `web/tests/` — test Playwright (t8: bank/đại lý/công nợ/xong lô với Sheets giả; t10: nháp cột H) với `window.Native` giả lập (t4 Nhận lô/Lọc, t5 Sheets API giả, t6 sheet đại lý con, t3 Trạm). Cần file CSV sổ tháng: `T11_CSV=... node web/tests/t4.js`.
+- `thu-dien/` — **Thu Điện**: đại lý đi thu tiền điện tại nhà. `Code.gs` (máy chủ Apps Script, GET `?q={json}`: login/done/undo/setName + adminInfo/agentsSet/push bằng mã quản lý), `app.html` (giao diện app đại lý, build.sh chép sang `thu/src/main/assets/index.html`), `mock.js`/`test.js`/`test-ui.js`.
+  Máy chủ: dự án Apps Script "Thu Điện" (lm.nguyen2) — https://script.google.com/macros/s/AKfycbwmVB19VQ-KjOhs6zPpJwJmUi9mvgMSjIiHOn-s1nIKJqsRnOYdWQAYn_8Z6W8FsXe6gA/exec ; sheet "Thu tại nhà" 1FFIvC3JYwNxe1cVTCrgvQR4A5KVc3SQVHC-rqSKo8c8 (tab "Dai ly": Tên·Nguồn·SĐT·PIN·Bật; mỗi đại lý 1 tab tên = Nguồn: Kỳ·Mã KH·Tên KH·Số tiền·Trạng thái·Giờ thu·Ghi chú).
+  Biên nhận: "BIÊN NHẬN THU HỘ TIỀN ĐIỆN", cuối ghi người thu + SĐT và "Phiếu thu hộ, không thay hóa đơn của điện lực" — **không** làm giống hóa đơn EVN.
+- `thu/` — vỏ Android app Thu Điện (`vn.sodienson.thu`, cùng keystore): WebView + `Native.http/printers/print` (Bluetooth SPP, ESC/POS raster 384 điểm = giấy 58mm). Workflow build ra `ThuDien.apk` cùng release.
+- Sổ Điện Sơn › Khác › "Thu tại nhà": lấy mã sổ tháng theo nguồn (cột A), check cước, `push` mã còn tiền về tab đại lý đó cho kỳ mới.
+- `web/tests/` — test Playwright (t11: Thu tại nhà)  (t8: bank/đại lý/công nợ/xong lô với Sheets giả; t10: nháp cột H) với `window.Native` giả lập (t4 Nhận lô/Lọc, t5 Sheets API giả, t6 sheet đại lý con, t3 Trạm). Cần file CSV sổ tháng: `T11_CSV=... node web/tests/t4.js`.
 
 ## Quy tắc nghiệp vụ (đừng đổi khi chưa hỏi anh)
 - Sổ tháng (Google Sheet "Hoa Don T11.2026", tab đầu): A lô (`HUY 20.11.26`) · B mã · C tiền · D khách làm (HOA, không dấu, liền) · E % thu · F % chi · G `=C*(E-F)` · H nháp · I loại + % chốt lúc giao.
