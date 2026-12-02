@@ -36,5 +36,9 @@ await p.click('#th-go');await p.waitForTimeout(400);console.log('go:',await N('#
 const pin=await p.evaluate(()=>TH.ag[0].pin);console.log('agent view:',JSON.stringify(await p.evaluate(pin=>{const v=window.__thu({a:'login',pin});return [v.agent.name,v.ky,v.rows.map(r=>r.code.slice(-2)+':'+r.amount)]},pin)));
 await p.click('#th-chips button[data-s=HUY]');await p.click('#th-go');await p.waitForTimeout(400);console.log('go2:',await N('#th-note'));console.log('huy view:',JSON.stringify(await p.evaluate(pin=>window.__thu({a:'login',pin}).rows.map(r=>r.code.slice(-2)+':'+r.amount),pin)));
 console.log('reerr btn:',await p.$eval('#th-reerr',e=>e.hidden?'(ẩn)':e.innerText));await p.click('#th-reerr');await p.waitForTimeout(400);console.log('reerr:',await N('#th-note'),'| btn',await p.$eval('#th-reerr',e=>e.hidden?'(ẩn)':e.innerText));console.log('huy after:',JSON.stringify(await p.evaluate(pin=>window.__thu({a:'login',pin}).rows.map(r=>r.code.slice(-2)+':'+r.amount),pin)));
+await p.click('#th-fbox summary');await p.fill('#th-fsrc','');await p.setInputFiles('#th-file',{name:'Huy khach.csv',mimeType:'text/csv',buffer:Buffer.from('STT,Mã KH,Tên KH\n1,PB20050000052,Nguyễn Văn A\n2,PB20050000019,Trần Thị B\n3,PB20050000012,Lê C\n')});await p.waitForTimeout(200);
+console.log('file:',await N('#th-note'),'|',await N('#th-chips'));
+await p.click('#th-go');await p.waitForTimeout(500);console.log('go3:',await N('#th-note'));
+console.log('huy names:',JSON.stringify(await p.evaluate(pin=>window.__thu({a:'login',pin}).rows.map(r=>r.code.slice(-2)+':'+r.amount+':'+r.name),pin)));
 console.log('token leaked to thu?',JSON.stringify(await p.evaluate(()=>window.__thuTok)));
 console.log('errs',errs);await b.close()})();

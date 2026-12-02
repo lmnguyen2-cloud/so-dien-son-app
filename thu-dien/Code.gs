@@ -127,8 +127,9 @@ const API = {
       v.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (!c) return; if (kyTxt_(r[0]) === ky) at[c] = { i: i + 2, r }; if (String(r[2]).trim()) names[c] = String(r[2]).trim(); });
       let add = [], upd = 0, keep = 0;
       (b.rows || []).forEach(x => { const c = String(x[0]).trim().toUpperCase(), amt = Math.round(+x[1] || 0); if (!c || amt <= 0) return;
-        const e = at[c]; if (e) { if (e.r[4] === DONE) { keep++; return; } if (+e.r[3] !== amt) { s.getRange(e.i, 4).setValue(amt); upd++; } return; }
-        at[c] = 1; add.push([ky, c, names[c] || '', amt, '', '', '']); });
+        const nm = String(x[2] == null ? '' : x[2]).trim();
+        const e = at[c]; if (e) { if (nm && !String(e.r[2]).trim()) s.getRange(e.i, 3).setValue(nm); if (e.r[4] === DONE) { keep++; return; } if (+e.r[3] !== amt) { s.getRange(e.i, 4).setValue(amt); upd++; } return; }
+        at[c] = 1; add.push([ky, c, nm || names[c] || '', amt, '', '', '']); });
       if (add.length) s.getRange(s.getLastRow() + 1, 1, add.length, HEAD.length).setValues(add);
       return { src, ky, added: add.length, updated: upd, keptDone: keep };
     });
