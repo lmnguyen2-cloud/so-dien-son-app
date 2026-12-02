@@ -8,7 +8,7 @@ await p.addInitScript(()=>{
  function rng(r){let q=r;try{q=decodeURIComponent(r)}catch(e){}const m=q.match(/'(.+)'!([A-Z])(\d+)(?::([A-Z])(\d*))?/);return{tab:m[1],c0:ci(m[2]),r0:+m[3],c1:m[4]?ci(m[4]):ci(m[2]),r1:m[5]?+m[5]:null}}
  function set(rg,vals){const R=rng(rg);T[R.tab]=T[R.tab]||[];vals.forEach((vr,i)=>vr.forEach((v,j)=>{const row=T[R.tab][R.r0-1+i]||(T[R.tab][R.r0-1+i]=[]);row[R.c0+j]=v}))}
  window.Native={isDark:()=>false,copy:t=>{window.__c=t},shareZalo:t=>{window.__z=t},saveFile:n=>{window.__saved=n},askServers:()=>{},googleAuth:()=>setTimeout(()=>window.__gAuth({token:'T'}),5),
-  check:(cj)=>{const c=JSON.parse(cj);setTimeout(()=>window.__sdsDone({rows:c.map(x=>({code:x,rem:x.endsWith('2')?150000:(x.endsWith('9')?333000:0),st:'ok'})),stop:''}),20)},
+  check:(cj)=>{let c=JSON.parse(cj);if(!Array.isArray(c))c=c.codes;setTimeout(()=>window.__sdsDone({rows:c.map(x=>({code:x,rem:x.endsWith('2')?150000:(x.endsWith('9')?333000:0),st:'ok'})),stop:''}),20)},
   http:(id,m,url,body)=>{let out={};const B=body?JSON.parse(body):null;
    if(/\?fields=properties/.test(url))out={properties:{title:'Hoa Don T11.2026'},sheets:Object.keys(T).map((t,i)=>({properties:{sheetId:i,title:t}}))};
    else if(/:append/.test(url)){const tab=decodeURIComponent(url.match(/values\/(.+):append/)[1]).match(/'(.+)'/)[1];T[tab]=T[tab]||[];B.values.forEach(v=>T[tab].push(v))}

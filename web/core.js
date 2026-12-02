@@ -19,22 +19,29 @@ async function post(batch,server){var x=form();var url=(x.f&&x.f.getAttribute('a
   var r=await fetch(url,{method:'POST',body:fd,credentials:'include'});
   if(/account\/login/i.test(r.url))throw new Error('LOGIN');
   return parse(await r.text(),batch)}
-/* codes: mảng mã đủ; opt:{server, fallback:true, onProgress(text, partial)} → Promise<{rows, stop}> */
-async function run(codes,opt){opt=opt||{};if(!form())return{rows:[],stop:'Trang otpsms đang mở ('+location.pathname+') không có ô nhập mã để check. Mở trang Điện → Kiểm tra trên otpsms rồi thử lại.'};var sv=servers().map(function(o){return o.v});var cur=opt.server!=null&&opt.server!==''?opt.server:(sv[0]!=null?sv[0]:null);
-  var out=[],stop='';
-  for(var i=0;i<codes.length;i+=23){var b=codes.slice(i,i+23),tries=[cur].concat(opt.fallback===false?[]:sv.filter(function(v){return v!==cur})),got=null;
-    for(var k=0;k<tries.length;k++){
-      if(opt.onProgress)opt.onProgress('Đang check '+Math.min(i+23,codes.length)+' / '+codes.length+(tries[k]!=null?' · server '+label(tries[k]):'')+'…',out);
+/* codes: mảng mã đủ (hoặc {codes, workers}); opt:{server, fallback:true, workers:1, onProgress(text, partial)} → Promise<{rows, stop}>
+   workers > 1: chạy song song nhiều đợt 23 mã cùng lúc (nhanh hơn khi check vài nghìn mã) */
+async function run(codes,opt){opt=opt||{};if(codes&&!Array.isArray(codes)){opt.workers=codes.workers||opt.workers;codes=codes.codes||[]}
+  if(!form())return{rows:[],stop:'Trang otpsms đang mở ('+location.pathname+') không có ô nhập mã để check. Mở trang Điện → Kiểm tra trên otpsms rồi thử lại.'};var sv=servers().map(function(o){return o.v});var cur=opt.server!=null&&opt.server!==''?opt.server:(sv[0]!=null?sv[0]:null);
+  var batches=[];for(var i=0;i<codes.length;i+=23)batches.push(codes.slice(i,i+23));
+  var res=new Array(batches.length),stop='',next=0,doneN=0,t0=Date.now(),W=Math.max(1,Math.min(8,+opt.workers||1));
+  function prog(extra){if(!opt.onProgress)return;var n=Math.min(doneN*23,codes.length),el=(Date.now()-t0)/1000,eta=doneN?Math.round(el/doneN*(batches.length-doneN)):0;
+    opt.onProgress('Đang check '+n+' / '+codes.length+(extra||'')+(W>1?' · '+W+' luồng':'')+(eta>5?' · còn khoảng '+(eta>=90?Math.round(eta/60)+' phút':eta+' giây'):'')+'…',[].concat.apply([],res.filter(Boolean)))}
+  async function one(bi){var b=batches[bi],tries=[cur].concat(opt.fallback===false?[]:sv.filter(function(v){return v!==cur})),got=null;
+    for(var k=0;k<tries.length;k++){if(stop)return;
+      if(k===0)prog(tries[k]!=null?' · server '+label(tries[k]):'');
       try{var r=await post(b,tries[k]);
         if(r.poor){stop='Số dư otpsms không đủ — nạp thêm rồi check lại.';got=r.rows;break}
         var bad=r.rows.filter(function(x){return kind(x)=='err'}).length;
         r.rows.forEach(function(x){x.server=label(tries[k])});
         if(bad<b.length||k==tries.length-1){got=r.rows;if(k>0)cur=tries[k];break}
-      }catch(e){if(e.message=='LOGIN'){stop='Hết phiên đăng nhập otpsms — đăng nhập lại rồi check tiếp.';break}
+      }catch(e){if(e.message=='LOGIN'){stop='Hết phiên đăng nhập otpsms — đăng nhập lại rồi check tiếp.';return}
         if(k==tries.length-1)got=b.map(function(c){return{code:c,rem:null,st:'Lỗi mạng / server'}})}
       await new Promise(function(ok){setTimeout(ok,500)})}
-    if(got)out=out.concat(got);if(stop)break;
-    await new Promise(function(ok){setTimeout(ok,400)})}
+    res[bi]=got;doneN++}
+  async function worker(){while(!stop&&next<batches.length){var bi=next++;await one(bi);await new Promise(function(ok){setTimeout(ok,W>1?150:400)})}}
+  var ws=[];for(var w=0;w<W;w++)ws.push(worker());await Promise.all(ws);
+  var out=[];res.forEach(function(r){if(r)out=out.concat(r)});
   return{rows:out,stop:stop}}
 function label(v){var o=servers().filter(function(x){return x.v==v})[0];return o?o.t:String(v)}
 window.SDSCore={ready:function(){return!!form()},servers:servers,run:run,kind:kind};
