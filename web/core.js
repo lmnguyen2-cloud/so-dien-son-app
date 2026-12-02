@@ -10,7 +10,9 @@ function kind(r){if(r.rem==null)return'err';if(/lỗi|không|sai|error|fail/i.te
 function parse(html,batch){var doc=new DOMParser().parseFromString(html,'text/html'),o={};
   doc.querySelectorAll('tr').forEach(function(tr){var c=[].map.call(tr.querySelectorAll('td'),function(td){return td.textContent.replace(/\s+/g,' ').trim()});if(c.length<3)return;
     var code=null;for(var i=0;i<c.length;i++){var m=c[i].toUpperCase().match(/\b[A-Z]{2}\d{8,14}\b/);if(m){code=m[0];break}}if(!code)return;
-    o[code]={code:code,rem:c[4]!=null?num(c[4]):0,st:c[5]!=null?c[5]:c[c.length-1]}});
+    var ci=-1;for(var j=0;j<c.length;j++)if(c[j].toUpperCase().indexOf(code)>=0){ci=j;break}
+    var tx=c.filter(function(t,j){return j!==ci&&j<4&&/[A-Za-zÀ-ỹ]{2}/.test(t)&&!/thành công|lỗi|không|đã thanh toán|chưa/i.test(t)});
+    o[code]={code:code,rem:c[4]!=null?num(c[4]):0,st:c[5]!=null?c[5]:c[c.length-1],name:tx[0]||'',addr:tx[1]||''}});
   var txt=doc.body?doc.body.textContent:'';
   return{rows:batch.map(function(c){return o[c]||{code:c,rem:null,st:'Không có kết quả'}}),poor:Object.keys(o).length===0&&/không đủ số dư|số dư không đủ|insufficient/i.test(txt)}}
 async function post(batch,server){var x=form();var url=(x.f&&x.f.getAttribute('action'))||'/electric/CheckBill';

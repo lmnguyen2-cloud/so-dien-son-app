@@ -29,4 +29,20 @@ r = call({ a: 'login', pin: '1111' });
 eq([r.ky, r.rows.length, r.rows[0].name], ['01/2027', 1, 'Nguyễn Văn A'], 'next month');
 r = call({ a: 'login', pin: '2222' }); eq(r.rows.length, 0, 'kha empty');
 r = call({ a: 'adminInfo', key: KEY }); eq(r.agents.map(a => [a.src, a.n, a.dn]), [['HUY', 1, 0], ['KHA', 0, 0]], 'admin');
+// tọa độ, hẹn, vị trí, báo cáo
+r = call({ a: 'push', key: KEY, src: 'KHA', ky: '01/2027', rows: [['PB11070000001', 200000, 'Trần B', '12 Lê Lợi']] });
+r = call({ a: 'setLoc', pin: '2222', ky: '01/2027', code: 'PB11070000001', lat: 10.2251234, lng: 103.9601234 });
+eq([r.rows[0].geo, r.rows[0].addr, r.rows[0].name], ['10.225123,103.960123', '12 Lê Lợi', 'Trần B'], 'setLoc');
+r = call({ a: 'setAppt', pin: '2222', ky: '01/2027', code: 'PB11070000001', when: '05/01/2027 17:30', note: 'đi làm về' });
+eq(r.rows[0].appt, '05/01/2027 17:30', 'setAppt');
+try { call({ a: 'setAppt', pin: '2222', ky: '01/2027', code: 'PB11070000001', when: 'mai' }); } catch (e) { eq(e.message.slice(0, 7), 'Giờ hẹn', 'bad appt'); }
+r = call({ a: 'track', pin: '2222', pts: [[Date.now() - 60000, 10.1, 103.9, 12], [Date.now(), 10.2, 103.95, 8], [Date.now(), 'x', 1, 1]] }); eq(r.saved, 2, 'track');
+r = call({ a: 'done', pin: '2222', ky: '01/2027', code: 'PB11070000001', lat: 10.2, lng: 103.95 });
+eq([r.rows[0].done, r.rows[0].appt], [true, ''], 'done clears appt');
+r = call({ a: 'report', pin: '2222' }); eq([r.days.length, r.days[0].n, r.days[0].sum, r.days[0].items[0][1]], [1, 1, 200000, 'Trần B'], 'report');
+r = call({ a: 'adminInfo', key: KEY }); const k = r.agents.find(a => a.src === 'KHA'); eq([k.tn, k.tsum, k.geoN, !!(k.last && k.last.geo)], [1, 200000, 1, true], 'admin today+last');
+const pad = n => String(n).padStart(2, '0'), d = new Date(), day = pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear();
+r = call({ a: 'adminTrack', key: KEY, src: 'KHA', day }); eq(r.pts.length, 2, 'adminTrack');
+r = call({ a: 'push', key: KEY, src: 'KHA', ky: '02/2027', rows: [['PB11070000001', 210000, 'Tên khác']] });
+r = call({ a: 'login', pin: '2222' }); eq([r.ky, r.rows[0].geo, r.rows[0].name, r.rows[0].addr], ['02/2027', '10.225123,103.960123', 'Trần B', '12 Lê Lợi'], 'carry over');
 console.log(ok ? 'TẤT CẢ OK' : 'CÓ LỖI'); process.exit(ok ? 0 : 1);

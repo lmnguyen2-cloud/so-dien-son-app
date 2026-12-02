@@ -9,6 +9,15 @@ import android.bluetooth.BluetoothSocket;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.location.Location;
+import android.location.LocationManager;
+import android.net.Uri;
+import android.os.CancellationSignal;
+import android.os.Looper;
+import java.util.HashMap;
+import java.util.ArrayList;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -48,7 +57,10 @@ public class MainActivity extends Activity {
     web.addJavascriptInterface(new Bridge(), "Native");
     setContentView(web);
     web.loadUrl("file:///android_asset/index.html");
+    pendingCode = getIntent() == null ? null : getIntent().getStringExtra("code");
   }
+  private String pendingCode = null;
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); String c = i.getStringExtra("code"); if (c != null) js("__openCode", c); }
 
   @Override public void onBackPressed() {
     web.evaluateJavascript("window.__back&&window.__back()", v -> { if (!"true".equals(v)) super.onBackPressed(); });
@@ -65,16 +77,55 @@ public class MainActivity extends Activity {
     return Build.VERSION.SDK_INT < 31 || checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
   }
   private void withBt(Runnable r) {
-    if (btGranted()) { r.run(); return; }
-    afterPerm = r;
-    runOnUiThread(() -> requestPermissions(new String[]{ Manifest.permission.BLUETOOTH_CONNECT }, BT));
+    withPerms(new String[]{ Build.VERSION.SDK_INT >= 31 ? Manifest.permission.BLUETOOTH_CONNECT : null }, r,
+      () -> js("__printDone", "0", "Chưa cho phép Bluetooth — vào Cài đặt điện thoại › Ứng dụng › Thu Điện › Quyền để bật Thiết bị lân cận."));
   }
+  private final HashMap<Integer, Runnable[]> permCb = new HashMap<>();
+  private int permSeq = 10;
+  /** xin quyền; ok chạy khi quyền ĐẦU TIÊN được cấp (các quyền sau là phụ) */
+  private void withPerms(String[] want, Runnable ok, Runnable fail) {
+    ArrayList<String> need = new ArrayList<>();
+    for (String w : want) if (w != null && checkSelfPermission(w) != PackageManager.PERMISSION_GRANTED) need.add(w);
+    String first = null; for (String w : want) if (w != null) { first = w; break; }
+    if (need.isEmpty() || first == null) { new Thread(ok).start(); return; }
+    int code = ++permSeq; permCb.put(code, new Runnable[]{ ok, fail });
+    final String f0 = first;
+    permFirst.put(code, f0);
+    runOnUiThread(() -> requestPermissions(need.toArray(new String[0]), code));
+  }
+  private final HashMap<Integer, String> permFirst = new HashMap<>();
   @Override public void onRequestPermissionsResult(int req, String[] p, int[] g) {
-    if (req == BT) {
-      Runnable r = afterPerm; afterPerm = null;
-      if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED && r != null) new Thread(r).start();
-      else js("__printDone", "0", "Chưa cho phép Bluetooth — vào Cài đặt điện thoại › Ứng dụng › Thu Điện › Quyền để bật Thiết bị lân cận.");
-    }
+    Runnable[] cb = permCb.remove(req); String first = permFirst.remove(req);
+    if (cb == null) return;
+    boolean ok = first != null && checkSelfPermission(first) == PackageManager.PERMISSION_GRANTED;
+    new Thread(ok ? cb[0] : cb[1]).start();
+  }
+  private static final String LOC = Manifest.permission.ACCESS_FINE_LOCATION;
+  private String[] locPerms(boolean notif) {
+    return new String[]{ LOC, Manifest.permission.ACCESS_COARSE_LOCATION, notif && Build.VERSION.SDK_INT >= 33 ? Manifest.permission.POST_NOTIFICATIONS : null };
+  }
+  private SharedPreferences prefs() { return getSharedPreferences(TrackService.PREF, MODE_PRIVATE); }
+  private void oneFix() {
+    LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+    try {
+      String prov = lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ? LocationManager.GPS_PROVIDER : lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ? LocationManager.NETWORK_PROVIDER : null;
+      if (prov == null) { js("__loc", "", "", "", "Định vị (GPS) đang tắt — bật Vị trí trên điện thoại rồi thử lại."); return; }
+      final boolean[] done = { false };
+      final Location[] best = { null };
+      Runnable send = () -> { if (done[0]) return; done[0] = true; Location l = best[0];
+        if (l == null) l = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+        if (l == null) l = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+        if (l == null) js("__loc", "", "", "", "Chưa bắt được vị trí — ra chỗ thoáng và thử lại.");
+        else js("__loc", String.valueOf(l.getLatitude()), String.valueOf(l.getLongitude()), String.valueOf(Math.round(l.getAccuracy())), ""); };
+      android.location.LocationListener li = new android.location.LocationListener() {
+        public void onLocationChanged(Location l) { if (best[0] == null || l.getAccuracy() < best[0].getAccuracy()) best[0] = l; if (l.getAccuracy() <= 25) { lm.removeUpdates(this); send.run(); } }
+        public void onStatusChanged(String s, int i, Bundle b) { } public void onProviderEnabled(String s) { } public void onProviderDisabled(String s) { } };
+      runOnUiThread(() -> { try {
+        lm.requestLocationUpdates(prov, 1000, 0, li, Looper.getMainLooper());
+        if (!prov.equals(LocationManager.NETWORK_PROVIDER) && lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1000, 0, li, Looper.getMainLooper());
+        new android.os.Handler(Looper.getMainLooper()).postDelayed(() -> { try { lm.removeUpdates(li); } catch (Exception ignored) { } send.run(); }, 20000);
+      } catch (SecurityException e) { js("__loc", "", "", "", "Chưa cho phép vị trí"); } });
+    } catch (SecurityException e) { js("__loc", "", "", "", "Chưa cho phép vị trí"); }
   }
   private BluetoothAdapter adapter() {
     BluetoothManager m = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
@@ -110,6 +161,29 @@ public class MainActivity extends Activity {
 
   class Bridge {
     @JavascriptInterface public boolean isApp() { return true; }
+    @JavascriptInterface public String takeCode() { String c = pendingCode; pendingCode = null; return c == null ? "" : c; }
+    /** vị trí hiện tại 1 lần → window.__loc(lat,lng,acc,err) */
+    @JavascriptInterface public void locate() { withPerms(locPerms(false), MainActivity.this::oneFix, () -> js("__loc", "", "", "", "Chưa cho phép vị trí — vào Cài đặt › Ứng dụng › Thu Điện › Quyền › Vị trí.")); }
+    /** bắt đầu ca: ghi vị trí nền (dịch vụ chạy trước, có thông báo cố định) */
+    @JavascriptInterface public void trackStart(String url, String pin) {
+      prefs().edit().putString("url", url).putString("pin", pin).putBoolean("trackOn", true).apply();
+      withPerms(locPerms(true), () -> {
+        Intent i = new Intent(MainActivity.this, TrackService.class);
+        runOnUiThread(() -> { try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i); js("__track", "1", ""); } catch (Exception e) { js("__track", "0", "Không bật được: " + e.getMessage()); } });
+      }, () -> { prefs().edit().putBoolean("trackOn", false).apply(); js("__track", "0", "Chưa cho phép vị trí — không bắt đầu ca được."); });
+    }
+    @JavascriptInterface public void trackStop() { prefs().edit().putBoolean("trackOn", false).apply(); stopService(new Intent(MainActivity.this, TrackService.class)); js("__track", "0", ""); }
+    @JavascriptInterface public String trackInfo() {
+      SharedPreferences p = prefs(); int buf = 0; try { buf = new JSONArray(p.getString("buf", "[]")).length(); } catch (Exception ignored) { }
+      return "{\"on\":" + p.getBoolean("trackOn", false) + ",\"buf\":" + buf + ",\"last\":" + JSONObject.quote(p.getString("lastLoc", "")) + ",\"sent\":" + p.getLong("lastSent", 0) + "}";
+    }
+    /** nhắc hẹn */
+    @JavascriptInterface public void schedule(String id, double when, String title, String text) {
+      withPerms(new String[]{ Build.VERSION.SDK_INT >= 33 ? Manifest.permission.POST_NOTIFICATIONS : null }, () -> AlarmReceiver.schedule(MainActivity.this, id, (long) when, title, text), () -> AlarmReceiver.schedule(MainActivity.this, id, (long) when, title, text));
+    }
+    @JavascriptInterface public void unschedule(String id) { AlarmReceiver.cancel(MainActivity.this, id); }
+    @JavascriptInterface public String alarms() { return prefs().getString("alarms", "{}"); }
+    @JavascriptInterface public void open(String url) { runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { toast("Không mở được bản đồ"); } }); }
     @JavascriptInterface public void toast(String t) { runOnUiThread(() -> Toast.makeText(MainActivity.this, t, Toast.LENGTH_SHORT).show()); }
     @JavascriptInterface public void copy(String t) {
       ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);

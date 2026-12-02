@@ -2,11 +2,12 @@
 // Cài: script.google.com → Dự án mới → dán file này. Đổi MA_QUAN_LY.
 // Triển khai → Ứng dụng web → Thực thi: Tôi · Truy cập: Bất kỳ ai.
 // Lần chạy đầu tự tạo Google Sheet "Thu tại nhà": tab "Dai ly" (Tên · Nguồn · SĐT · PIN · Bật)
-// và mỗi đại lý một tab tên = Nguồn (Kỳ · Mã KH · Tên KH · Số tiền · Trạng thái · Giờ thu · Ghi chú).
+// và mỗi đại lý một tab tên = Nguồn (Kỳ · Mã KH · Tên KH · Số tiền · Trạng thái · Giờ thu · Ghi chú · Địa chỉ · Tọa độ nhà · Hẹn · Nơi thu),
+// tab "Vi tri" (Thời gian · Nguồn · Vĩ độ · Kinh độ · Sai số m) ghi đường đi của người đi thu.
 const MA_QUAN_LY = 'doi-ma-quan-ly';
 const P = PropertiesService.getScriptProperties();
 const TZ = 'Asia/Ho_Chi_Minh';
-const HEAD = ['Kỳ', 'Mã KH', 'Tên KH', 'Số tiền', 'Trạng thái', 'Giờ thu', 'Ghi chú'];
+const HEAD = ['Kỳ', 'Mã KH', 'Tên KH', 'Số tiền', 'Trạng thái', 'Giờ thu', 'Ghi chú', 'Địa chỉ', 'Tọa độ nhà', 'Hẹn', 'Nơi thu'];
 const DONE = 'Đã thu';
 
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -45,16 +46,20 @@ function agents_() {
 }
 function agentTab_(src) {
   const b = book_(); let s = b.getSheetByName(src);
-  if (!s) {
-    s = b.insertSheet(src);
+  if (!s) { s = b.insertSheet(src); s.setFrozenRows(1); s.getRange('D:D').setNumberFormat('#,##0'); }
+  if (String(s.getRange(1, HEAD.length).getValues()[0][0]) !== HEAD[HEAD.length - 1]) {
     s.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight('bold');
-    s.setFrozenRows(1); s.getRange('A:C').setNumberFormat('@'); s.getRange('D:D').setNumberFormat('#,##0');
+    s.getRange('A:C').setNumberFormat('@'); s.getRange('F:F').setNumberFormat('@'); s.getRange('H:K').setNumberFormat('@');
   }
   return s;
 }
 function rows_(s) { const n = s.getLastRow(); return n < 2 ? [] : s.getRange(2, 1, n - 1, HEAD.length).getValues(); }
 const kyTxt_ = v => v instanceof Date ? Utilities.formatDate(v, TZ, 'MM/yyyy') : String(v).trim();
 const now_ = () => Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm');
+const tTxt_ = v => v instanceof Date ? Utilities.formatDate(v, TZ, 'dd/MM/yyyy HH:mm') : String(v == null ? '' : v).trim();
+const geo_ = (lat, lng) => (isFinite(+lat) && isFinite(+lng) && (+lat || +lng)) ? (+lat).toFixed(6) + ',' + (+lng).toFixed(6) : '';
+function posTab_() { const b = book_(); let s = b.getSheetByName('Vi tri'); if (!s) { s = b.insertSheet('Vi tri'); s.getRange(1, 1, 1, 5).setValues([['Thời gian', 'Nguồn', 'Vĩ độ', 'Kinh độ', 'Sai số m']]).setFontWeight('bold'); s.setFrozenRows(1); s.getRange('A:B').setNumberFormat('@'); } return s; }
+function dayKey_(t) { const m = String(t).match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + m[2] + m[1] : ''; }
 function curKy_(v) { let k = ''; v.forEach(r => { const x = kyTxt_(r[0]); if (x && kyKey_(x) > kyKey_(k)) k = x; }); return k; }
 function kyKey_(k) { const m = String(k).match(/(\d{1,2})\/(\d{4})/); return m ? +m[2] * 100 + +m[1] : 0; }
 
@@ -68,7 +73,7 @@ function agentByPin_(pin) {
 function view_(a, ky) {
   const s = agentTab_(a.src), v = rows_(s); ky = ky || curKy_(v);
   const list = [];
-  v.forEach((r, i) => { if (kyTxt_(r[0]) === ky && String(r[1]).trim()) list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: +r[3] || 0, done: r[4] === DONE, at: r[5] instanceof Date ? Utilities.formatDate(r[5], TZ, 'dd/MM/yyyy HH:mm') : String(r[5]), note: String(r[6]) }); });
+  v.forEach((r, i) => { if (kyTxt_(r[0]) === ky && String(r[1]).trim()) list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: +r[3] || 0, done: r[4] === DONE, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]) }); });
   return { agent: { name: a.name, src: a.src, phone: a.phone }, ky, rows: list };
 }
 function findRow_(s, ky, code) {
@@ -86,6 +91,8 @@ const API = {
     const a = agentByPin_(b.pin);
     return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code);
       if (x.r[4] !== DONE) s.getRange(x.i, 5, 1, 2).setValues([[DONE, now_()]]);
+      const g = geo_(b.lat, b.lng); if (g) { s.getRange(x.i, 11).setValue(g); if (!String(x.r[8]).trim()) s.getRange(x.i, 9).setValue(g); }
+      if (String(x.r[9]).trim()) s.getRange(x.i, 10).setValue('');
       if (b.name != null && String(b.name).trim() && !String(x.r[2]).trim()) s.getRange(x.i, 3).setValue(String(b.name).trim());
       return view_(a, b.ky); });
   },
@@ -101,11 +108,50 @@ const API = {
     return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code);
       s.getRange(x.i, 3).setValue(String(b.name || '').trim()); return view_(a, b.ky); });
   },
+  // lưu tọa độ nhà khách (bấm "Lưu vị trí nhà" khi đứng trước nhà)
+  setLoc(b) {
+    const a = agentByPin_(b.pin), g = geo_(b.lat, b.lng); if (!g) throw new Error('Chưa có tọa độ');
+    return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code); s.getRange(x.i, 9).setValue(g);
+      if (b.addr != null && String(b.addr).trim()) s.getRange(x.i, 8).setValue(String(b.addr).trim()); return view_(a, b.ky); });
+  },
+  // khách hẹn: when "dd/MM/yyyy HH:mm" (rỗng = bỏ hẹn), note ghi chú
+  setAppt(b) {
+    const a = agentByPin_(b.pin), w = String(b.when || '').trim();
+    if (w && !/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/.test(w)) throw new Error('Giờ hẹn dạng dd/MM/yyyy HH:mm');
+    return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code); s.getRange(x.i, 10).setValue(w);
+      if (w || b.note) s.getRange(x.i, 7).setValue(String(x.r[6] ? x.r[6] + ' · ' : '') + (w ? 'Hẹn ' + w : 'Bỏ hẹn') + (b.note ? ': ' + String(b.note).trim() : ''));
+      return view_(a, b.ky); });
+  },
+  // vị trí người đi thu, gửi theo lô: pts [[ms, lat, lng, acc]]
+  track(b) {
+    const a = agentByPin_(b.pin), pts = (b.pts || []).filter(p => p && geo_(p[1], p[2])).slice(-500);
+    if (!pts.length) return { saved: 0 };
+    return locked_(() => { const s = posTab_();
+      s.getRange(s.getLastRow() + 1, 1, pts.length, 5).setValues(pts.map(p => [Utilities.formatDate(new Date(+p[0] || Date.now()), TZ, 'dd/MM/yyyy HH:mm:ss'), a.src, +(+p[1]).toFixed(6), +(+p[2]).toFixed(6), Math.round(+p[3] || 0)]));
+      const l = pts[pts.length - 1]; P.setProperty('last_' + a.src, JSON.stringify({ t: Utilities.formatDate(new Date(+l[0] || Date.now()), TZ, 'dd/MM/yyyy HH:mm'), geo: geo_(l[1], l[2]), acc: Math.round(+l[3] || 0) }));
+      return { saved: pts.length }; });
+  },
+  // báo cáo thu theo ngày của đại lý (mọi kỳ), mới nhất trước
+  report(b) {
+    const a = agentByPin_(b.pin), v = rows_(agentTab_(a.src)), d = {};
+    v.forEach(r => { if (r[4] !== DONE) return; const t = tTxt_(r[5]), k = dayKey_(t); if (!k) return;
+      (d[k] = d[k] || { day: t.slice(0, 10), n: 0, sum: 0, items: [] }); d[k].n++; d[k].sum += +r[3] || 0; d[k].items.push([String(r[1]), String(r[2]), +r[3] || 0, t.slice(11)]); });
+    return { days: Object.keys(d).sort().reverse().slice(0, +b.limit || 62).map(k => { d[k].items.sort((x, y) => x[3] < y[3] ? -1 : 1); return d[k]; }) };
+  },
   // ----- chủ -----
+  adminTrack(b) {
+    admin_(b); const s = posTab_(), n = s.getLastRow(), src = norm_(b.src), day = String(b.day || '').trim();
+    if (n < 2) return { pts: [] };
+    const v = s.getRange(2, 1, n - 1, 5).getValues();
+    return { pts: v.filter(r => String(r[1]) === src && tTxt_(r[0]).slice(0, 10) === day).map(r => [tTxt_(r[0]).slice(11), r[2], r[3], r[4]]) };
+  },
   adminInfo(b) {
     admin_(b); const bk = book_();
     const sum = agents_().map(a => { const v = view_(a); const d = v.rows.filter(r => r.done);
-      return { name: a.name, src: a.src, phone: a.phone, pin: a.pin, on: a.on, ky: v.ky, n: v.rows.length, sum: v.rows.reduce((t, r) => t + r.amount, 0), dn: d.length, dsum: d.reduce((t, r) => t + r.amount, 0) }; });
+      const today = Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy'), td = d.filter(r => r.at.slice(0, 10) === today), ap = v.rows.filter(r => !r.done && r.appt);
+      let last = null; try { last = JSON.parse(P.getProperty('last_' + a.src) || 'null'); } catch (e) { }
+      return { name: a.name, src: a.src, phone: a.phone, pin: a.pin, on: a.on, ky: v.ky, n: v.rows.length, sum: v.rows.reduce((t, r) => t + r.amount, 0), dn: d.length, dsum: d.reduce((t, r) => t + r.amount, 0),
+        tn: td.length, tsum: td.reduce((t, r) => t + r.amount, 0), appt: ap.length, geoN: v.rows.filter(r => r.geo).length, last }; });
     return { book: bk.getUrl(), name: bk.getName(), agents: sum };
   },
   agentsSet(b) {
@@ -123,13 +169,15 @@ const API = {
     admin_(b); const src = norm_(b.src), km = String(b.ky || '').trim().match(/^(\d{1,2})\/(\d{4})$/), ky = km ? ('0' + km[1]).slice(-2) + '/' + km[2] : '';
     if (!src || !ky) throw new Error('Thiếu nguồn hoặc kỳ (MM/yyyy)');
     return locked_(() => {
-      const s = agentTab_(src), v = rows_(s), at = {}, names = {};
-      v.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (!c) return; if (kyTxt_(r[0]) === ky) at[c] = { i: i + 2, r }; if (String(r[2]).trim()) names[c] = String(r[2]).trim(); });
+      const s = agentTab_(src), v = rows_(s), at = {}, names = {}, addrs = {}, geos = {};
+      v.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (!c) return; if (kyTxt_(r[0]) === ky) at[c] = { i: i + 2, r };
+        if (String(r[2]).trim()) names[c] = String(r[2]).trim(); if (String(r[7]).trim()) addrs[c] = String(r[7]).trim(); if (String(r[8]).trim()) geos[c] = String(r[8]).trim(); });
       let add = [], upd = 0, keep = 0;
       (b.rows || []).forEach(x => { const c = String(x[0]).trim().toUpperCase(), amt = Math.round(+x[1] || 0); if (!c || amt <= 0) return;
-        const nm = String(x[2] == null ? '' : x[2]).trim();
-        const e = at[c]; if (e) { if (nm && !String(e.r[2]).trim()) s.getRange(e.i, 3).setValue(nm); if (e.r[4] === DONE) { keep++; return; } if (+e.r[3] !== amt) { s.getRange(e.i, 4).setValue(amt); upd++; } return; }
-        at[c] = 1; add.push([ky, c, nm || names[c] || '', amt, '', '', '']); });
+        const nm = String(x[2] == null ? '' : x[2]).trim(), ad = String(x[3] == null ? '' : x[3]).trim();
+        const e = at[c]; if (e) { if (nm && !String(e.r[2]).trim()) s.getRange(e.i, 3).setValue(nm); if (ad && !String(e.r[7]).trim()) s.getRange(e.i, 8).setValue(ad);
+          if (e.r[4] === DONE) { keep++; return; } if (+e.r[3] !== amt) { s.getRange(e.i, 4).setValue(amt); upd++; } return; }
+        at[c] = 1; add.push([ky, c, names[c] || nm || '', amt, '', '', '', addrs[c] || ad || '', geos[c] || '', '', '']); });
       if (add.length) s.getRange(s.getLastRow() + 1, 1, add.length, HEAD.length).setValues(add);
       return { src, ky, added: add.length, updated: upd, keptDone: keep };
     });
