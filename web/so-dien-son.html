@@ -117,7 +117,7 @@ details summary{cursor:pointer;font-weight:600}
   <div class="card">
     <div class="row" style="align-items:end">
       <label>Server check<select id="l-sv"><option value="">Mặc định</option></select></label>
-      <div class="btns" style="flex:1 1 200px"><button class="btn" id="l-check">Check cước</button><button class="btn ghost" id="l-svload">Lấy danh sách server</button></div>
+      <div class="btns" style="flex:1 1 200px"><button class="btn" id="l-check">Check cước</button><button class="btn ghost" id="l-reerr" hidden>Check lại mã lỗi</button><button class="btn ghost" id="l-svload">Lấy danh sách server</button></div>
     </div>
     <p class="hint" id="l-chknote"></p>
     <div class="stats" id="l-stats"></div>
@@ -1080,7 +1080,7 @@ const Lo={
   },
   full(tok,pre){ if(/^[A-Z]/.test(tok)) return tok; return pre+tok.padStart(7,'0'); }
 };
-function renderLo(){
+function renderLo(){setTimeout(()=>{try{loErrBtn()}catch(e){}},0);
   const {toks,expN,expT}=Lo.parse($('l-in').value);
   const dl=Calc.strip($('l-dl').value);let sel=$('l-pre').value;
   const idx=T11?T11I:{};const CH=window._chk||{};const DUP=window._dup||{};
@@ -1271,13 +1271,24 @@ $('l-in').addEventListener('input',()=>{window._chk={};});
 window.__sdsServers=list=>{const s=$('l-sv'),cur=store.get('lo_draft',{}).sv||'';s.innerHTML=(list&&list.length?list:[{v:'',t:'Mặc định'}]).map(o=>`<option value="${esc(o.v)}">${esc(o.t)}</option>`).join('');if([...s.options].some(o=>o.value===cur))s.value=cur;$('l-chknote').textContent=list&&list.length?`Có ${list.length} server. Server lỗi thì app tự đổi sang server khác.`:'Chưa lấy được danh sách server — mở tab Check cước của app, đăng nhập otpsms.'};
 $('l-svload').onclick=()=>{if(HAS_NATIVE)Native.askServers();else $('l-chknote').textContent='Chọn server chỉ có trong app Android. Bản web: dùng Trạm check trên otpsms (tab Check cước).'};
 window.__sdsProgress=t=>{const T=window.__sdsTarget;$(T==='loc'?'f-note':T==='bank'?'bs-note':T==='thu'?'th-note':'l-chknote').textContent=t};
-window.__sdsDone=async R=>{if(window.__sdsTarget==='bank'){window.__sdsTarget='';bankChkDone(R);return}if(window.__sdsTarget==='loc'){window.__sdsTarget='';locChkDone(R);return}if(window.__sdsTarget==='thu'){window.__sdsTarget='';thChkDone(R);return}$('l-check').disabled=false;const m={};(R.rows||[]).forEach(r=>m[r.code]=r);window._chk=m;
+window.__sdsDone=async R=>{if(window.__sdsTarget==='loerr'){window.__sdsTarget='';loErrDone(R);return}if(window.__sdsTarget==='bank'){window.__sdsTarget='';bankChkDone(R);return}if(window.__sdsTarget==='loc'){window.__sdsTarget='';locChkDone(R);return}if(window.__sdsTarget==='thu'){window.__sdsTarget='';thChkDone(R);return}$('l-check').disabled=false;const m={};(R.rows||[]).forEach(r=>m[r.code]=r);window._chk=m;
   $('l-chknote').textContent=R.stop?R.stop:`Check xong ${R.rows.length} mã.`;
   try{if(BR.url){const j=await api({action:'check',codes:R.rows.map(r=>r.code)});const d={};Object.entries(j.found||{}).forEach(([c,a])=>{d[c]={row:a[0].row,amount:a[0].amount,d:a[0].d,lot:''}});window._dup=d;$('l-chknote').textContent+=' Đã dò trùng với sổ tháng.'}}catch(e){$('l-chknote').textContent+=' (Chưa dò trùng được với sổ: '+e.message+')'}
   renderLo()};
 $('l-check').onclick=()=>{const codes=(window._lo||[]).map(r=>r.code);if(!codes.length){toast('Chưa có mã');return}
   if(!HAS_NATIVE){copyText(codes.join('\n'),$('l-tbl'));$('l-chknote').textContent='Bản web không check thẳng được (trình duyệt chặn). Đã copy mã — mở otpsms, bấm Trạm check SĐS rồi dán. Check thẳng trong app chỉ có ở bản Android.';return}
   window.__sdsTarget='lo';window._chk={};$('l-check').disabled=true;$('l-chknote').textContent='Đang gửi sang otpsms…';clearTimeout(window._wd);window._wd=setTimeout(()=>{if($('l-check').disabled){$('l-check').disabled=false;$('l-chknote').textContent='Không nhận được kết quả từ otpsms. Mở nút Check cước ở dưới xem đã đăng nhập chưa, rồi bấm Check cước lại.'}},180000);Native.check(JSON.stringify(codes),$('l-sv').value||'')};
+function loErrBtn(){const n=loParts().err.length,b=$('l-reerr');b.hidden=!n||!Object.keys(window._chk||{}).length;b.textContent=`Check lại ${n} mã lỗi`}
+$('l-reerr').onclick=()=>{const codes=loParts().err.map(r=>r.code);if(!codes.length){toast('Không có mã lỗi');return}
+  if(!HAS_NATIVE){copyText(codes.join('\n'),$('l-tbl'));$('l-chknote').textContent=`Đã copy ${codes.length} mã lỗi — dán vào Trạm check trên otpsms.`;return}
+  window.__sdsTarget='loerr';$('l-reerr').disabled=$('l-check').disabled=true;$('l-chknote').textContent=`Đang check lại ${codes.length} mã lỗi…`;
+  clearTimeout(window._wd);window._wd=setTimeout(()=>{if($('l-reerr').disabled){$('l-reerr').disabled=$('l-check').disabled=false;$('l-chknote').textContent='Không nhận được kết quả từ otpsms — thử lại.'}},180000);
+  Native.check(JSON.stringify(codes),$('l-sv').value||'')};
+async function loErrDone(R){$('l-reerr').disabled=$('l-check').disabled=false;const before=loParts().err.length;window._chk=window._chk||{};
+  (R.rows||[]).forEach(r=>{window._chk[r.code]=r});
+  if(BR.url&&(R.rows||[]).length){try{const j=await api({action:'check',codes:R.rows.map(r=>r.code)});window._dup=window._dup||{};Object.entries(j.found||{}).forEach(([c,a])=>{window._dup[c]={row:a[0].row,amount:a[0].amount,d:a[0].d,lot:''}})}catch(e){}}
+  renderLo();const after=loParts().err.length;
+  $('l-chknote').textContent=(R.stop?R.stop+' ':'')+`Check lại ${(R.rows||[]).length} mã: ${before-after} mã đã có kết quả`+(after?`, còn ${after} mã lỗi (bấm lại hoặc đổi server).`:', hết mã lỗi.')}
 function loChunks(){const P=loParts();const by=a=>a.slice().sort((x,y)=>x.stt-y.stt);
   const L=P.ok.map(r=>`${r.stt}\t${r.code}\t${Calc.dots(r.c.rem)}`)
     .concat(by(P.dup).map(r=>`${r.stt}\t${r.code}\t${Calc.dots(r.c.rem)} (trùng sổ, không tính)`))
