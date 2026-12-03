@@ -208,6 +208,16 @@ details summary{cursor:pointer;font-weight:600}
     <p class="hint" id="f-note"></p>
   </div>
   <div class="card">
+    <h2>Tự soạn đơn</h2>
+    <label for="m-in">Dán mã + tiền (mỗi dòng 1 mã)</label>
+    <textarea id="m-in" rows="5" placeholder="PB11070054306 1.504.639&#10;PB11070039020 274.385"></textarea>
+    <div class="btns"><button class="btn" id="m-paste">Xóa cũ &amp; dán mới</button><button class="btn ghost" id="m-clear">Xóa</button></div>
+    <p class="hint" id="m-sum"></p>
+    <label>Tên lô ghi lên sheet đại lý con<input id="m-lot" autocomplete="off" placeholder="vd TRI 3.12.26"></label>
+    <div class="btns"><button class="btn" id="m-sub">Ghi vào sheet đại lý con</button><button class="btn ghost" id="m-pick">Dùng làm danh sách đã lọc</button></div>
+    <p class="hint" id="m-note">Soạn tay danh sách rồi ghi thẳng lên sheet đại lý con (dòng tên lô + Mã·Tiền, cách lô trước 1 dòng, mã đã có trên sheet thì bỏ qua). Hoặc đưa vào danh sách đã lọc để Kiểm tra cước / Gửi khách &amp; ghi nháp như đơn lọc tự động.</p>
+  </div>
+  <div class="card">
     <h2>Nháp đang giữ</h2>
     <p class="hint" id="nh-note">Đơn đã gửi khách nhưng khách chưa làm (cột H sổ tháng). Nháp giữ quá 3 giờ hiện đỏ. Khách làm xong: sang Bank khách → "Lấy đơn nháp".</p>
     <div class="btns"><button class="btn ghost" id="nh-load">Tải nháp</button></div>
@@ -1308,6 +1318,28 @@ function pasteBox(ta,reset,render){$(ta+'-paste').onclick=async()=>{$(ta+'-in').
   $(ta+'-clear').onclick=()=>{$(ta+'-in').value='';reset();delete $(ta+'-in').dataset.sample;render();$(ta+'-in').focus()}}
 pasteBox('b',()=>{$('b-ung').value='';$('b-tru').value='';BS=null},renderBank);
 pasteBox('d',()=>{$('d-tru').value=''},renderDL);
+/* ----- Tự soạn đơn (Lọc đơn) ----- */
+function mRows(){const seen=new Set(),out=[];$('m-in').value.split('\n').forEach(l=>{const m=l.toUpperCase().match(/\b([A-Z]{2}\d{8,14})\b(.*)$/);if(!m||seen.has(m[1]))return;seen.add(m[1]);
+  const n=(m[2].match(/\d[\d.,]*/g)||[]).map(x=>Calc.num(x)).find(x=>x>=1000)||0;out.push([m[1],n])});return out}
+function mLotGuess(rows){const st=stockRows(),by={};st.forEach(r=>by[r.code]=r.lot);const lots=new Set(rows.map(r=>by[r[0]]).filter(Boolean));
+  if(lots.size===1)return[...lots][0];const d=new Date();return `SON ${d.getDate()}.${d.getMonth()+1}.${String(d.getFullYear()).slice(2)}`}
+function mRender(){const rows=mRows(),sum=rows.reduce((t,r)=>t+r[1],0),noAmt=rows.filter(r=>!r[1]).length;
+  $('m-sum').textContent=rows.length?`${rows.length} mã · ${Calc.dots(sum)}`+(noAmt?` · ${noAmt} mã chưa có tiền`:''):'';
+  if(rows.length&&!$('m-lot').dataset.edited)$('m-lot').value=mLotGuess(rows)}
+$('m-in').addEventListener('input',mRender);$('m-lot').addEventListener('input',()=>{$('m-lot').dataset.edited=$('m-lot').value?'1':''});
+pasteBox('m',()=>{delete $('m-lot').dataset.edited},mRender);
+let mArm=0;
+$('m-sub').onclick=async()=>{const rows=mRows().filter(r=>r[1]>0),lab=$('m-lot').value.trim();if(!rows.length){toast('Chưa có mã kèm tiền');return}if(!lab){toast('Nhập tên lô');return}
+  const id=sheetIdFrom(SUB.link);if(!id){toast('Chưa có link sheet đại lý con (Cài đặt)');return}
+  if(!HAS_G){$('m-note').textContent='Ghi sheet đại lý con cần đăng nhập Google trong app Android (Cài đặt).';return}
+  const sum=rows.reduce((t,r)=>t+r[1],0);
+  if(!mArm){mArm=1;setTimeout(()=>mArm=0,15000);$('m-note').textContent=`Sẽ ghi lô "${lab}": ${rows.length} đơn (${Calc.dots(sum)}) vào cuối "${SUB.name}". Bấm "Ghi vào sheet đại lý con" lần nữa để xác nhận.`;return}
+  mArm=0;$('m-note').textContent='Đang ghi…';
+  try{const j=await GS.push(id,{label:lab,rows});$('m-note').textContent=j.added?`Đã ghi ${j.added} đơn vào "${j.name}" (dòng ${j.from}–${j.to})${j.skipped?`, bỏ ${j.skipped} mã đã có trên sheet`:''}.`:`Không ghi thêm — ${j.skipped} mã đã có sẵn trên "${j.name}".`;subRefresh()}
+  catch(e){$('m-note').textContent='Không ghi được: '+e.message}};
+$('m-pick').onclick=()=>{const rows=mRows();if(!rows.length){toast('Chưa có mã');return}const by={};stockRows().forEach(r=>by[r.code]=r);
+  PICK=rows.map(([c,n])=>({code:c,amount:n||(by[c]?by[c].amount:0),lot:by[c]?by[c].lot:($('m-lot').value.trim()||'—'),row:by[c]?by[c].row:null})).sort((a,b)=>a.amount-b.amount);
+  const notIn=rows.filter(r=>!by[r[0]]).length;renderPick();$('m-note').textContent=`Đã đưa ${PICK.length} mã vào danh sách đã lọc ở trên`+(notIn?` (${notIn} mã không có trong kho — có thể đã giao/ghi tên, kiểm tra kỹ)`:'')+'.';$('f-tbl').scrollIntoView({behavior:'smooth',block:'center'})};
 $('l-zmsg').onclick=()=>{const {ch,n}=loChunks();if(!n){toast('Check cước trước đã');return}zaloText(ch[0]);$('l-chknote').textContent=`Đã mở Zalo với ${n} mã.`};
 $('l-zxl').onclick=async()=>{const P=loParts();if(!P.ok.length&&!P.zero.length){toast('Check cước trước đã');return}window.__xlZalo=true;$('l-xl').click()};
 $('f-zalo').onclick=()=>{if(!PICK.length){toast('Lọc đơn trước');return}const s=PICK.reduce((t,r)=>t+r.amount,0);zaloText(PICK.map(r=>r.code+'\t'+Calc.dots(r.amount)).join('\n')+'\nTổng\t'+Calc.dots(s))};

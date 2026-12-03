@@ -36,4 +36,10 @@ await p.click('#bs-back');await p.click('#bs-back');await p.waitForTimeout(400);
 await p.click('#bs-settle');await p.click('#bs-settle');await p.waitForTimeout(600);console.log('chốt:',await N('#bs-note'));
 console.log('sổ:',JSON.stringify(await p.evaluate(()=>window.__D.X.T.Sheet1.map(r=>[(r[1]||'').slice(-2),r[2],r[3]||'',r[4]||'',r[7]||'']))));
 console.log('sub cuối:',await sub());console.log('bank msg:',JSON.stringify(await p.evaluate(()=>window.__z)));
+await p.click('#t-loc');await p.fill('#m-in','PB11070054306 1.504.639\nPB11070039020 274.385\nPB11070000045 700.000\nPB11070054306 1.504.639');await p.dispatchEvent('#m-in','input');
+console.log('m-sum:',await N('#m-sum'),'| lô',await p.$eval('#m-lot',e=>e.value));
+await p.fill('#m-lot','TRI 3.12.26');await p.dispatchEvent('#m-lot','input');await p.click('#m-sub');console.log(await N('#m-note'));await p.click('#m-sub');await p.waitForTimeout(400);console.log('m-sub:',await N('#m-note'));
+console.log('sub tail:',await p.evaluate(()=>JSON.stringify(window.__D['1vkT2xGPE4vPmOuDB2v9f1oegDVBQbPZ8CABJs5TH6W4'].T['Lay Don o day'].slice(-4))));
+await p.click('#m-pick');console.log('pick:',await N('#m-note'),'|',await N('#f-tbl'));
+if(process.env.SHOT){await p.$eval('#m-in',e=>e.scrollIntoView());await p.screenshot({path:process.env.SHOT})}
 console.log('errs',errs);await b.close()})();
