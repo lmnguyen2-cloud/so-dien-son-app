@@ -63,6 +63,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
       <div class="row" style="flex:0 0 auto"><button class="icon" id="open-rep" aria-label="Báo cáo">📊</button><button class="icon" id="reload" aria-label="Tải lại">⟳</button><button class="icon" id="open-set" aria-label="Cài đặt">⚙</button></div></div>
     <div class="shift" id="shift"><div><b id="sh-t">Chưa vào ca</b><div class="muted" id="sh-s">Bắt đầu ca để chủ đại lý thấy vị trí trên đường đi thu.</div></div><button class="btn" id="sh-btn">Bắt đầu ca</button></div>
     <div class="stats" style="margin:10px 0"><div class="stat"><small id="s-left-n"></small><b id="s-left"></b></div><div class="stat ok"><small id="s-done-n"></small><b id="s-done"></b></div></div>
+    <p class="muted" id="paid-note" style="margin:-4px 0 8px"></p>
     <div id="queue-msg"></div>
     <div class="bar">
       <input id="q" placeholder="Tìm mã KH (vài số cuối), tên hoặc địa chỉ" autocomplete="off" inputmode="search">
@@ -146,7 +147,7 @@ const server=()=>(ls.get('srv','')||DEFAULT_SERVER).trim();
 const cbs={};let cbN=0;
 window.__httpDone=(id,code,body)=>{const f=cbs[id];delete cbs[id];f&&f(+code,body)};
 function call(a,data){const q=JSON.stringify(Object.assign({a},data||{}));const url=server()+'?q='+encodeURIComponent(q);
-  return new Promise((res,rej)=>{const done=(code,body)=>{let j;try{j=JSON.parse(body)}catch(e){rej(new Error(code?'Máy chủ trả lỗi '+code:'Không kết nối được — kiểm tra mạng'));return}if(j.ok)res(j);else rej(new Error(j.err||'Lỗi'))};
+  return new Promise((res,rej)=>{const done=(code,body)=>{let j;try{j=JSON.parse(body)}catch(e){rej(new Error(code?'Máy chủ trả lỗi '+code:'Không kết nối được — kiểm tra mạng'));return}if(j.ok){if(Array.isArray(j.rows)){const n=j.rows.length;j.rows=j.rows.filter(r=>!r.paid);j.hiddenPaid=n-j.rows.length}res(j)}else rej(new Error(j.err||'Lỗi'))};
     if(HAS){const id='h'+(++cbN);cbs[id]=done;Native.http(id,url)}
     else fetch(url).then(r=>r.text().then(t=>done(r.status,t))).catch(()=>done(0,''))})}
 
@@ -169,6 +170,7 @@ function render(){if(!V)return;applyQueue(V);
   $('list').innerHTML=rs.length?rs.map(r=>{const ap=!r.done&&r.appt?`<span class="pill ${apMs(r.appt)<now?'late':'ap'}">⏰ ${esc(r.appt.slice(0,5))} ${esc(r.appt.slice(11))}</span> `:'';
     return `<button class="item${r.done?' done':''}" data-c="${esc(r.code)}"><div><div class="c">${esc(r.code.slice(0,-5))}<b>${esc(r.code.slice(-5))}</b>${r.geo?' <span class="pill geo">📍</span>':''}</div><div class="n">${ap}${r.name?esc(r.name):'&nbsp;'}${r.addr?' · '+esc(r.addr):''}${r.done?` · <span class="pill${r.q?' q':''}">${r.q?'chờ gửi':'đã thu'}</span>`:''}</div></div><div class="a">${dots(r.amount)}</div></button>`}).join('')
     :`<p class="muted">${V.rows.length?'Không có hộ nào khớp.':'Chưa có danh sách kỳ này — anh Sơn sẽ gửi đầu tháng.'}</p>`;
+  $('paid-note').textContent=V.hiddenPaid?`Đã ẩn ${V.hiddenPaid} mã khách đã thanh toán (theo sổ tổng của anh Sơn).`:'';
   msg('queue-msg',Q.length?`Còn ${Q.length} thao tác chưa gửi được (mất mạng) — app tự gửi lại khi có mạng.`:'','err')}
 async function login(p){msg('login-msg','Đang vào…','okm');
   try{const v=await call('login',{pin:p});PIN=p;ls.set('pin',p);V=v;ls.set('view',v);$('v-login').hidden=true;$('v-main').hidden=false;msg('login-msg','');render();syncAlarms();shiftUI()}

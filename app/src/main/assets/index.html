@@ -603,6 +603,8 @@ function ratesSet_(rows) {
     <p class="hint">Check từng nguồn một, xong nguồn nào gửi ngay cho đại lý đó — đang chạy dở mà dừng thì các nguồn đã xong vẫn giữ.</p>
     <div class="tbl"><table id="th-sum"></table></div>
     <p class="hint" id="th-book"></p>
+    <div class="row" style="align-items:end"><label>Sổ tổng tháng để đối chiếu (mã đã ghi tên + % → về 0, ẩn trên app đại lý)<input id="th-so" autocomplete="off" placeholder="link Google Sheet sổ tháng"></label><button class="btn ghost" id="th-so-go" style="flex:0 0 auto">Lưu &amp; đồng bộ</button></div>
+    <p class="hint" id="th-so-note">App đại lý tự đối chiếu mỗi 5 phút khi có người mở app.</p>
     <div id="th-trk" hidden><div class="row" style="align-items:end"><label>Ngày<input id="th-day" placeholder="02/12/2026"></label><button class="btn ghost" id="th-trk-go" style="flex:0 0 auto">Xem</button></div><p class="hint" id="th-trk-note"></p></div>
   </div>
   <div class="card">
@@ -868,6 +870,8 @@ $('th-add').onclick=()=>{const used=new Set(TH.ag.map(a=>String(a.pin)));let pin
   const src=TH.srcs.map(x=>x.s).find(x=>!TH.ag.some(a=>Calc.strip(a.src)===x))||'';TH.ag.push({name:src,src,phone:'',pin,on:true});store.set('th_ag',TH.ag);thRender()};
 $('th-chips').onclick=e=>{const rm=e.target.closest('[data-rm]');if(rm){delete TH.file[rm.dataset.rm];store.set('th_file',TH.file);thRender();return}const b=e.target.closest('button');if(!b)return;const k=b.dataset.s;TH.sel.has(k)?TH.sel.delete(k):TH.sel.add(k);store.set('th_sel',[...TH.sel]);thRender()};
 function thSum(j){TH.last=j;$('th-sum').innerHTML='<tr><th>Đại lý</th><th style="text-align:right">Cần thu</th><th style="text-align:right">Đã thu</th><th style="text-align:right">Hôm nay</th><th>Vị trí cuối</th></tr>'+j.agents.map(a=>`<tr><td>${esc(a.name)} <span class="hint">${esc(a.src)} · ${esc(a.ky||'—')}${a.on?'':' · tắt'}${a.appt?` · ⏰${a.appt} hẹn`:''}${a.geoN?` · 📍${a.geoN} nhà`:''}</span></td><td class="n">${a.n} · ${Calc.dots(a.sum)}</td><td class="n">${a.dn} · ${Calc.dots(a.dsum)}</td><td class="n">${a.tn||0} · ${Calc.dots(a.tsum||0)}</td><td>${a.last&&a.last.geo?`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.last.geo)}" target="_blank" rel="noopener">${esc(a.last.t.slice(11)||a.last.t)}</a> <span class="hint">${esc(a.last.t.slice(0,5))}</span> <button class="btn ghost" data-trk="${esc(a.src)}" style="padding:2px 8px;font-size:12px">Đường đi</button>`:'<span class="hint">—</span>'}</td></tr>`).join('');
+  if(j.so!=null){if(!$('th-so').value||$('th-so').dataset.auto)$('th-so').value=j.so||thSoDefault();$('th-so').dataset.auto=j.so?'':'1';
+    $('th-so-note').textContent=j.syncErr?j.syncErr:j.so?(j.sync?`Đối chiếu lúc ${j.sync.at}: sổ có ${j.sync.paid} mã đã tính %, lần này ẩn thêm ${j.sync.marked} mã.`:'Đã đặt sổ tổng, chưa đối chiếu.'):'Chưa đặt sổ tổng — bấm "Lưu & đồng bộ".'}
   $('th-book').innerHTML=j.book?`Sheet quản lý: <a href="${esc(j.book)}" target="_blank" rel="noopener">${esc(j.name)}</a>`:''}
 $('th-load').onclick=async()=>{$('th-note').textContent='Đang tải…';try{const j=await thCall('adminInfo');TH.ag=j.agents.map(a=>({name:a.name,src:a.src,phone:a.phone,pin:a.pin,on:a.on}));store.set('th_ag',TH.ag);thRender();thSum(j);$('th-note').textContent=`${j.agents.length} đại lý.`}catch(e){$('th-note').textContent=e.message}};
 let thSaveArm=0;
@@ -936,6 +940,12 @@ async function thFinish(){const run=TH.run;TH.run=null;$('th-go').disabled=false
   const min=Math.round((Date.now()-run.t0)/60000);
   $('th-note').textContent=`Kỳ ${run.ky} — ${run.out.join(' · ')}. Bỏ ${run.zero} mã đã 0đ`+(run.err?`, ${run.err} mã lỗi/không check được`:'')+(run.queue.length?`. Chưa làm: ${run.queue.join(', ')}`:'')+` (${min||'<1'} phút).`;
   try{thSum(await thCall('adminInfo'))}catch(e){}}
+function thSoDefault(){const g=store.get('gsheet',null);return g&&g.id?`https://docs.google.com/spreadsheets/d/${g.id}/edit`:''}
+if(!$('th-so').value){$('th-so').value=thSoDefault();$('th-so').dataset.auto='1'}
+$('th-so').addEventListener('input',()=>{$('th-so').dataset.auto=''});
+$('th-so-go').onclick=async()=>{const link=$('th-so').value.trim();$('th-so-note').textContent='Đang đối chiếu với sổ tổng…';
+  try{const j=await thCall('setSo',{link});$('th-so-note').textContent=j.err?'Không mở được sổ tổng: '+j.err+' (sổ phải mở quyền cho tài khoản chạy máy chủ Thu Điện).':link?`Đã đặt sổ tổng. Sổ có ${j.paid} mã đã tính %; ẩn ${j.marked} mã trên app đại lý.`:'Đã tắt đối chiếu sổ tổng.';
+    try{thSum(await thCall('adminInfo'))}catch(e){}}catch(e){$('th-so-note').textContent=e.message}};
 thRender();
 
 /* ===== Ảnh chi tiết ===== */

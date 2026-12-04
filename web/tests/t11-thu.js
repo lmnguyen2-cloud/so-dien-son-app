@@ -20,7 +20,7 @@ await p.addInitScript(()=>{
 const fs=require('fs');const TD=path.join(__dirname,'..','..','thu-dien');
 await p.addInitScript({content:fs.readFileSync(path.join(TD,'mock.js'),'utf8')+`;(function(){const env=makeEnv();const ks=Object.keys(env).filter(k=>!['props','books'].includes(k));
  const G=new Function(...ks,${JSON.stringify(fs.readFileSync(path.join(TD,'Code.gs'),'utf8'))}+';return {doPost,MA_QUAN_LY}')(...ks.map(k=>env[k]));
- window.__thu=b=>JSON.parse(G.doPost({postData:{contents:JSON.stringify(b)}}).t);window.__KEY=G.MA_QUAN_LY;
+ window.__thuEnv=env;window.__thu=b=>JSON.parse(G.doPost({postData:{contents:JSON.stringify(b)}}).t);window.__KEY=G.MA_QUAN_LY;
  const h0=window.Native.http;window.Native.http=(id,m,url,body,tok)=>{if(url.includes('?q=')){window.__thuTok=tok;const q=JSON.parse(decodeURIComponent(url.split('?q=')[1]));setTimeout(()=>window.__gHttp({id,status:200,body:JSON.stringify(window.__thu(q))}),5);return}return h0(id,m,url,body,tok)}})();`});
 await p.goto('file://'+path.join(__dirname,'..','so-dien-son.html'));
 const N=s=>p.$eval(s,e=>e.innerText.replace(/\n/g,' | '));
@@ -43,5 +43,8 @@ console.log('huy names:',JSON.stringify(await p.evaluate(pin=>window.__thu({a:'l
 await p.click('#th-rbox summary');await p.fill('#th-res','1\tPB11070000052\t360.000\n2\tPB20050000099\t500.000\nPB20050000021 0 Đã thanh toán\nPB99990000001 200.000');
 await p.click('#th-rpush');console.log('rpush1:',await N('#th-note'));await p.click('#th-rpush');await p.waitForTimeout(300);console.log('rpush2:',await N('#th-note'));
 console.log('kha:',JSON.stringify(await p.evaluate(pin=>window.__thu({a:'login',pin}).rows.map(r=>r.code.slice(-2)+':'+r.amount),await p.evaluate(()=>TH.ag[1].pin))));
+await p.evaluate(()=>{const so=window.__thuEnv.SpreadsheetApp.create('Hoa Don T12.2026');window.__thuEnv.books['SOxxxxxxxxxxxxxxxxxxxxxx1']=so;so.getSheets()[0].getRange(1,1,1,5).setValues([['HUY 3.12.26','PB20050000012',300000,'HT',0.02]])});
+await p.fill('#th-so','https://docs.google.com/spreadsheets/d/SOxxxxxxxxxxxxxxxxxxxxxx1/edit');await p.dispatchEvent('#th-so','input');await p.click('#th-so-go');await p.waitForTimeout(300);console.log('so:',await N('#th-so-note'));
+console.log('huy sau đối chiếu:',JSON.stringify(await p.evaluate(pin=>window.__thu({a:'login',pin}).rows.map(r=>r.code.slice(-2)+':'+r.amount+(r.paid?':PAID':'')),pin)));
 console.log('token leaked to thu?',JSON.stringify(await p.evaluate(()=>window.__thuTok)));
 console.log('errs',errs);await b.close()})();

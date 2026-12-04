@@ -61,6 +61,7 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
   await p.click('#r-quick button[data-q=all]');console.log('tất cả:',await T('#r-f-n'));
   if(process.env.SHOT2){await p.screenshot({path:process.env.SHOT2})}
   await p.click('#sh-rep [data-close]');
+  console.log('ẩn paid:',JSON.stringify(await p.evaluate(async()=>{const h=Native.http;Native.http=(id,u)=>setTimeout(()=>window.__httpDone(id,'200',JSON.stringify({ok:true,ky:'12/2026',agent:V.agent,rows:[{code:'PB1',amount:0,paid:true},{code:'PB2',amount:5000}]})),5);const v=await call('login',{pin:'1111'});Native.http=h;V=v;render();return [v.rows.length,v.hiddenPaid,document.getElementById('paid-note').innerText]})));
   console.log('docSo:', JSON.stringify(await p.evaluate(() => [docSo(452300), docSo(1005000), docSo(215000), docSo(21), docSo(1000015)])));
   console.log('errs', errs); await b.close();
 })();

@@ -30,7 +30,7 @@ function makeEnv() {
   const pad = n => String(n).padStart(2, '0');
   return {
     props, books,
-    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
     SpreadsheetApp: { create: t => mkBook(t), openById: id => { if (!books[id]) throw new Error('no'); return books[id]; } },
     LockService: { getScriptLock: () => ({ waitLock() { }, releaseLock() { } }) },
     Utilities: { formatDate: (d, tz, f) => f.replace('dd', pad(d.getDate())).replace('MM', pad(d.getMonth() + 1)).replace('yyyy', d.getFullYear()).replace('HH', pad(d.getHours())).replace('mm', pad(d.getMinutes())) },

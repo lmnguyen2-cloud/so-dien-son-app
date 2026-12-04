@@ -45,4 +45,13 @@ const pad = n => String(n).padStart(2, '0'), d = new Date(), day = pad(d.getDate
 r = call({ a: 'adminTrack', key: KEY, src: 'KHA', day }); eq(r.pts.length, 2, 'adminTrack');
 r = call({ a: 'push', key: KEY, src: 'KHA', ky: '02/2027', rows: [['PB11070000001', 210000, 'Tên khác']] });
 r = call({ a: 'login', pin: '2222' }); eq([r.ky, r.rows[0].geo, r.rows[0].name, r.rows[0].addr], ['02/2027', '10.225123,103.960123', 'Trần B', '12 Lê Lợi'], 'carry over');
+// đối chiếu sổ tổng: mã đã có tên + % ở sổ → về 0, ẩn
+const so = env.SpreadsheetApp.create('Hoa Don T2.2027'), SOID = 'SO1234567890abcdefghijk'; env.books[SOID] = so;
+so.getSheets()[0].getRange(1, 1, 2, 5).setValues([['KHA 1.2.27', 'PB11070000001', 210000, 'HT', 0.02], ['KHA 1.2.27', 'PB11070000002', 100000, 'HT', '']]);
+r = call({ a: 'push', key: KEY, src: 'KHA', ky: '02/2027', rows: [['PB11070000002', 100000]] });
+r = call({ a: 'setSo', key: KEY, link: 'https://docs.google.com/spreadsheets/d/' + SOID + '/edit' }); eq([r.marked, r.paid], [1, 1], 'setSo sync');
+r = call({ a: 'login', pin: '2222' }); const p1 = r.rows.find(x => x.code === 'PB11070000001'), p2 = r.rows.find(x => x.code === 'PB11070000002');
+eq([p1.paid, p1.amount, p2.paid, p2.amount], [true, 0, false, 100000], 'paid hidden data');
+r = call({ a: 'adminInfo', key: KEY }); eq([r.agents.find(a => a.src === 'KHA').n, !!r.sync], [1, true], 'admin excludes paid');
+r = call({ a: 'push', key: KEY, src: 'KHA', ky: '02/2027', rows: [['PB11070000001', 999]] }); eq(r.keptDone, 1, 'push keeps paid');
 console.log(ok ? 'TẤT CẢ OK' : 'CÓ LỖI'); process.exit(ok ? 0 : 1);

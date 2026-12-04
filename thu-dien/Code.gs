@@ -9,6 +9,7 @@ const P = PropertiesService.getScriptProperties();
 const TZ = 'Asia/Ho_Chi_Minh';
 const HEAD = ['Kỳ', 'Mã KH', 'Tên KH', 'Số tiền', 'Trạng thái', 'Giờ thu', 'Ghi chú', 'Địa chỉ', 'Tọa độ nhà', 'Hẹn', 'Nơi thu'];
 const DONE = 'Đã thu';
+const PAID = 'Đã TT (sổ)';   // sổ tổng tháng đã tính % (cột D + E) → cước về 0, app đại lý ẩn mã
 
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function doGet(e) {
@@ -73,8 +74,25 @@ function agentByPin_(pin) {
 function view_(a, ky) {
   const s = agentTab_(a.src), v = rows_(s); ky = ky || curKy_(v);
   const list = [];
-  v.forEach((r, i) => { if (kyTxt_(r[0]) === ky && String(r[1]).trim()) list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: +r[3] || 0, done: r[4] === DONE, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]) }); });
+  v.forEach((r, i) => { if (kyTxt_(r[0]) === ky && String(r[1]).trim()) list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: +r[3] || 0, done: r[4] === DONE, paid: r[4] === PAID, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]) }); });
   return { agent: { name: a.name, src: a.src, phone: a.phone }, ky, rows: list };
+}
+// ---------- đối chiếu sổ tổng tháng ----------
+function soId_() { const m = String(P.getProperty('so') || '').match(/\/d\/([a-zA-Z0-9_-]{20,})/) || String(P.getProperty('so') || '').match(/^([a-zA-Z0-9_-]{20,})$/); return m ? m[1] : ''; }
+function sync_(force) {
+  const id = soId_(); if (!id) return { skipped: 'chưa có link sổ tổng' };
+  const last = +P.getProperty('syncAt') || 0; if (!force && Date.now() - last < 5 * 60 * 1000) return { skipped: 'vừa đồng bộ' };
+  P.setProperty('syncAt', String(Date.now()));
+  let v; try { const sh = SpreadsheetApp.openById(id).getSheets()[0], n = sh.getLastRow(); v = n ? sh.getRange(1, 1, n, 5).getValues() : []; P.deleteProperty('syncErr'); }
+  catch (e) { P.setProperty('syncErr', 'Không mở được sổ tổng: ' + e.message); return { err: e.message }; }
+  const paid = {};
+  v.forEach(r => { const c = String(r[1]).trim().toUpperCase(), d = String(r[3]).trim(); if (/^[A-Z]{2}\d{8,}/.test(c) && d && String(r[4]).trim() !== '') paid[c] = d; });
+  let marked = 0;
+  agents_().forEach(a => { const s = agentTab_(a.src), rows = rows_(s), ky = curKy_(rows);
+    rows.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (kyTxt_(r[0]) !== ky || r[4] === DONE || r[4] === PAID || !paid[c]) return;
+      s.getRange(i + 2, 4, 1, 4).setValues([[0, PAID, now_(), String(r[6] ? r[6] + ' · ' : '') + 'Sổ tổng: ' + paid[c] + ' đã làm, cước cũ ' + r[3]]]); marked++; }); });
+  P.setProperty('syncInfo', JSON.stringify({ at: now_(), marked, paid: Object.keys(paid).length }));
+  return { marked, paid: Object.keys(paid).length };
 }
 function findRow_(s, ky, code) {
   const v = rows_(s); code = String(code).trim().toUpperCase();
@@ -86,7 +104,7 @@ function admin_(b) { if (String(b.key || '') !== MA_QUAN_LY) throw new Error('Sa
 
 const API = {
   // ----- đại lý -----
-  login(b) { return view_(agentByPin_(b.pin), b.ky); },
+  login(b) { const a = agentByPin_(b.pin); try { locked_(() => sync_(false)); } catch (e) { } return view_(a, b.ky); },
   done(b) {
     const a = agentByPin_(b.pin);
     return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code);
@@ -145,14 +163,18 @@ const API = {
     const v = s.getRange(2, 1, n - 1, 5).getValues();
     return { pts: v.filter(r => String(r[1]) === src && tTxt_(r[0]).slice(0, 10) === day).map(r => [tTxt_(r[0]).slice(11), r[2], r[3], r[4]]) };
   },
+  // đặt link sổ tổng tháng để đối chiếu (rỗng = tắt)
+  setSo(b) { admin_(b); P.setProperty('so', String(b.link || '').trim()); P.deleteProperty('syncAt'); return Object.assign({ so: P.getProperty('so') }, locked_(() => sync_(true))); },
+  syncSo(b) { admin_(b); return locked_(() => sync_(true)); },
   adminInfo(b) {
-    admin_(b); const bk = book_();
-    const sum = agents_().map(a => { const v = view_(a); const d = v.rows.filter(r => r.done);
+    admin_(b); const bk = book_(); try { locked_(() => sync_(false)); } catch (e) { }
+    const sum = agents_().map(a => { const v = view_(a); v.rows = v.rows.filter(r => !r.paid); const d = v.rows.filter(r => r.done);
       const today = Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy'), td = d.filter(r => r.at.slice(0, 10) === today), ap = v.rows.filter(r => !r.done && r.appt);
       let last = null; try { last = JSON.parse(P.getProperty('last_' + a.src) || 'null'); } catch (e) { }
       return { name: a.name, src: a.src, phone: a.phone, pin: a.pin, on: a.on, ky: v.ky, n: v.rows.length, sum: v.rows.reduce((t, r) => t + r.amount, 0), dn: d.length, dsum: d.reduce((t, r) => t + r.amount, 0),
         tn: td.length, tsum: td.reduce((t, r) => t + r.amount, 0), appt: ap.length, geoN: v.rows.filter(r => r.geo).length, last }; });
-    return { book: bk.getUrl(), name: bk.getName(), agents: sum };
+    let si = null; try { si = JSON.parse(P.getProperty('syncInfo') || 'null'); } catch (e) { }
+    return { book: bk.getUrl(), name: bk.getName(), agents: sum, so: P.getProperty('so') || '', sync: si, syncErr: P.getProperty('syncErr') || '' };
   },
   agentsSet(b) {
     admin_(b);
@@ -176,7 +198,7 @@ const API = {
       (b.rows || []).forEach(x => { const c = String(x[0]).trim().toUpperCase(), amt = Math.round(+x[1] || 0); if (!c || amt <= 0) return;
         const nm = String(x[2] == null ? '' : x[2]).trim(), ad = String(x[3] == null ? '' : x[3]).trim();
         const e = at[c]; if (e) { if (nm && !String(e.r[2]).trim()) s.getRange(e.i, 3).setValue(nm); if (ad && !String(e.r[7]).trim()) s.getRange(e.i, 8).setValue(ad);
-          if (e.r[4] === DONE) { keep++; return; } if (+e.r[3] !== amt) { s.getRange(e.i, 4).setValue(amt); upd++; } return; }
+          if (e.r[4] === DONE || e.r[4] === PAID) { keep++; return; } if (+e.r[3] !== amt) { s.getRange(e.i, 4).setValue(amt); upd++; } return; }
         at[c] = 1; add.push([ky, c, names[c] || nm || '', amt, '', '', '', addrs[c] || ad || '', geos[c] || '', '', '']); });
       if (add.length) s.getRange(s.getLastRow() + 1, 1, add.length, HEAD.length).setValues(add);
       return { src, ky, added: add.length, updated: upd, keptDone: keep };
