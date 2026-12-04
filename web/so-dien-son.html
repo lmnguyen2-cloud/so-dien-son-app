@@ -1317,11 +1317,9 @@ async function loErrDone(R){$('l-reerr').disabled=$('l-check').disabled=false;co
   if(BR.url&&(R.rows||[]).length){try{const j=await api({action:'check',codes:R.rows.map(r=>r.code)});window._dup=window._dup||{};Object.entries(j.found||{}).forEach(([c,a])=>{window._dup[c]={row:a[0].row,amount:a[0].amount,d:a[0].d,lot:''}})}catch(e){}}
   renderLo();const after=loParts().err.length;
   $('l-chknote').textContent=(R.stop?R.stop+' ':'')+`Check lại ${(R.rows||[]).length} mã: ${before-after} mã đã có kết quả`+(after?`, còn ${after} mã lỗi (bấm lại hoặc đổi server).`:', hết mã lỗi.')}
-function loChunks(){const P=loParts();const by=a=>a.slice().sort((x,y)=>x.stt-y.stt);
-  const L=P.ok.map(r=>`${r.stt}\t${r.code}\t${Calc.dots(r.c.rem)}`)
-    .concat(by(P.dup).map(r=>`${r.stt}\t${r.code}\t${Calc.dots(r.c.rem)} (trùng sổ, không tính)`))
-    .concat(by(P.zero).map(r=>`${r.stt}\t${r.code}\t0đ (đã thanh toán)`))
-    .concat(by(P.err).map(r=>`${r.stt}\t${r.code}\tlỗi check`));
+function loChunks(){const P=loParts();/* tin gửi đại lý: giữ đúng thứ tự STT đại lý gửi (anh dặn 04/12, không xếp theo tiền) */
+  const T=[...P.ok.map(r=>[r,`${Calc.dots(r.c.rem)}`]),...P.dup.map(r=>[r,`${Calc.dots(r.c.rem)} (trùng sổ, không tính)`]),...P.zero.map(r=>[r,'0đ (đã thanh toán)']),...P.err.map(r=>[r,'lỗi check'])];
+  const L=T.sort((x,y)=>x[0].stt-y[0].stt).map(([r,t])=>`${r.stt}\t${r.code}\t${t}`);
   const sum=P.ok.reduce((t,r)=>t+r.c.rem,0);L.push(`\t\t${Calc.dots(sum)}`);return{ch:[L.join('\n')],n:P.ok.length}}
 function loParts(){const L=window._lo||[];return{ok:L.filter(r=>r.k==='ok'&&!r.n).sort((a,b)=>a.c.rem-b.c.rem||a.code.localeCompare(b.code)),dup:L.filter(r=>r.k==='ok'&&r.n),zero:L.filter(r=>r.k==='zero'),err:L.filter(r=>r.k==='err'||!r.c)}}
 $('l-xl').onclick=()=>{const P=loParts();if(!P.ok.length&&!P.zero.length){toast('Check cước trước đã');return}
