@@ -599,6 +599,10 @@ function ratesSet_(rows) {
       <textarea id="th-res" rows="5" placeholder="PB20050001234 452.300&#10;PB11070005678 0"></textarea>
       <div class="row" style="align-items:end"><label>Chọn file kết quả<input type="file" id="th-rfile" accept=".xlsx,.csv,.txt"></label><label>Nguồn cho mã lạ<input id="th-rsrc" autocomplete="off" placeholder="để trống = bỏ qua"></label></div>
       <div class="btns"><button class="btn ghost" id="th-rpaste">Dán mới</button><button class="btn" id="th-rpush">Gửi kết quả cho đại lý</button></div></details>
+    <details id="th-tbox"><summary class="hint">Tuyến đi thu (nạp file Excel đã xếp tuyến)</summary>
+      <p class="hint" style="margin-top:6px">File mẫu: cột <b>Nguồn · Tuyến · Thứ tự · Mã KH · Tên KH · Địa chỉ</b>. Mỗi nguồn trong file sẽ <b>thay toàn bộ</b> tuyến cũ của nguồn đó. Mã chưa ghi tuyến vào nhóm "Chưa xếp tuyến"; Thứ tự để trống thì theo thứ tự dòng. Tuyến giữ qua các tháng — chỉ nạp lại khi đổi.</p>
+      <label>Chọn file tuyến<input type="file" id="th-tfile" accept=".xlsx,.csv"></label>
+      <p class="hint" id="th-tnote"></p></details>
     <p class="hint">Check từng nguồn một, xong nguồn nào gửi ngay cho đại lý đó — đang chạy dở mà dừng thì các nguồn đã xong vẫn giữ.</p>
     <div class="tbl"><table id="th-sum"></table></div>
     <p class="hint" id="th-book"></p>
@@ -864,6 +868,20 @@ $('th-file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
     TH.file[src]=fs;store.set('th_file',TH.file);TH.sel.add(src);store.set('th_sel',[...TH.sel]);thRender();
     $('th-note').textContent=`${f.name}: thêm ${n} mã mới vào nguồn ${src} (từ file có ${fs.codes.length} mã${nm?`, ${nm} tên KH`:''}).`+(TH.ag.some(a=>Calc.strip(a.src)===src)?'':` Nguồn ${src} chưa có đại lý — thêm đại lý trước khi gửi.`)}
   catch(err){$('th-note').textContent='Không đọc được file: '+err.message}};
+function thRouteRows(rows){const H=r=>r.map(v=>Calc.strip(String(v==null?'':v)).toLowerCase());let hi=rows.findIndex(r=>r&&H(r).some(v=>/^ma(kh)?$|^makhachhang$/.test(v)));
+  const h=hi>=0?H(rows[hi]):[],col=(re,d)=>{const i=h.findIndex(v=>re.test(v));return i>=0?i:d};
+  const C={src:col(/^nguon/,0),rt:col(/^tuyen/,1),ord:col(/^(thutu|stt|tt)$/,2),code:col(/^ma/,3),name:col(/^ten/,4),addr:col(/^diachi/,5)};
+  const by={},seq={};rows.slice(hi+1).forEach(r=>{if(!r)return;const g=i=>String(r[i]==null?'':r[i]).trim();const code=g(C.code).toUpperCase();if(!/^[A-Z]{2}\d{8,14}$/.test(code))return;
+    const src=Calc.strip(g(C.src)).toUpperCase();if(!src)return;const rt=g(C.rt)||'Chưa xếp tuyến',k=src+'|'+rt;seq[k]=(seq[k]||0)+1;
+    (by[src]=by[src]||[]).push([code,rt,+String(g(C.ord)).replace(',','.')||seq[k],g(C.name),g(C.addr)])});return by}
+$('th-tfile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const N=$('th-tnote');
+  if(!$('th-key').value.trim()){N.textContent='Nhập mã quản lý trước.';return}
+  try{const by=thRouteRows(/\.xlsx$/i.test(f.name)?await XL.read(await f.arrayBuffer()):XL.csvRows(await f.text()));const srcs=Object.keys(by);
+    if(!srcs.length){N.textContent='Không thấy dòng nào có Nguồn + Mã KH trong file.';return}const out=[];
+    for(const s of srcs){N.textContent=`Đang gửi tuyến ${s}…`;try{let t={};for(let i=0;i<by[s].length;i+=150){const j=await thCall('setRoutes',{src:s,rows:by[s].slice(i,i+150),append:i>0});Object.entries(j.routes).forEach(([k,v])=>t[k]=(t[k]||0)+v)}
+      const ks=Object.keys(t).filter(k=>k!=='Chưa xếp tuyến');out.push(`${s}: ${ks.length} tuyến (${ks.map(k=>k+' '+t[k]).join(', ')})${t['Chưa xếp tuyến']?` · chưa xếp ${t['Chưa xếp tuyến']}`:''}`)}catch(err){out.push(`${s}: lỗi ${err.message}`)}}
+    N.textContent='Đã nạp — '+out.join(' · ')+'. Đại lý bấm ⟳ trên app là thấy.'}
+  catch(err){N.textContent='Không đọc được file: '+err.message}};
 $('th-ag').addEventListener('change',e=>{const i=e.target.closest('tr')?.dataset.i,f=e.target.dataset.f;if(i==null||!f)return;TH.ag[i][f]=f==='on'?e.target.checked:e.target.value.trim();store.set('th_ag',TH.ag)});
 $('th-add').onclick=()=>{const used=new Set(TH.ag.map(a=>String(a.pin)));let pin;do{pin=String(1000+Math.floor(Math.random()*9000))}while(used.has(pin));
   const src=TH.srcs.map(x=>x.s).find(x=>!TH.ag.some(a=>Calc.strip(a.src)===x))||'';TH.ag.push({name:src,src,phone:'',pin,on:true});store.set('th_ag',TH.ag);thRender()};

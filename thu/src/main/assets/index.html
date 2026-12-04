@@ -43,6 +43,13 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 .shift .btn{min-height:40px;padding:8px 12px;font-size:15px}
 .pill.ap{background:var(--accent);color:var(--accent-ink)}.pill.late{background:var(--bad);color:#fff}.pill.geo{background:transparent;color:var(--muted);padding:0}
 .day{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel)}.day summary{display:flex;justify-content:space-between;cursor:pointer;font-weight:700}.day table{width:100%;font-size:14px;border-collapse:collapse;margin-top:6px}.day td{padding:4px 0;border-top:1px solid var(--line)}.day td.n{text-align:right;font-family:var(--mono)}
+.rt-tabs{display:flex;gap:8px;margin:0 0 10px}.rt-tabs .btn{flex:1;min-height:42px;padding:8px}
+.routes{display:grid;gap:8px}.route{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;width:100%;font:inherit;color:inherit;text-align:left}
+.route b{font-size:17px}.route .bar2{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px;width:160px;max-width:40vw}.route .bar2 i{display:block;height:100%;background:var(--ok)}
+.house{background:var(--panel);border:2px solid var(--accent);border-radius:16px;padding:16px;display:grid;gap:10px}
+.house .ord{font:700 14px var(--sans);color:var(--accent)}.house .code{font:700 22px var(--mono);overflow-wrap:anywhere}.house .amt{font:700 34px var(--mono);font-variant-numeric:tabular-nums}
+.house .addr{font-size:17px}.btn.big{min-height:56px;font:700 18px var(--sans)}
+.chips2{display:flex;flex-wrap:wrap;gap:6px}.chips2 button{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:8px 12px;font:600 14px var(--sans);cursor:pointer}
 .bar{position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2;display:grid;gap:8px}
 </style>
 </head>
@@ -62,6 +69,16 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
     <div class="top"><div><div class="muted">Kỳ <span id="ky"></span></div><h1 id="who" style="margin:0"></h1></div>
       <div class="row" style="flex:0 0 auto"><button class="icon" id="open-rep" aria-label="Báo cáo">📊</button><button class="icon" id="reload" aria-label="Tải lại">⟳</button><button class="icon" id="open-set" aria-label="Cài đặt">⚙</button></div></div>
     <div class="shift" id="shift"><div><b id="sh-t">Chưa vào ca</b><div class="muted" id="sh-s">Bắt đầu ca để chủ đại lý thấy vị trí trên đường đi thu.</div></div><button class="btn" id="sh-btn">Bắt đầu ca</button></div>
+    <div class="rt-tabs"><button class="btn" id="m-route">🧭 Đi tuyến</button><button class="btn ghost" id="m-list">📋 Danh sách</button></div>
+    <div id="v-route" hidden>
+      <div id="rt-pick"><div class="routes" id="rt-list"></div></div>
+      <div id="rt-run" hidden style="display:grid;gap:10px">
+        <div class="top"><div><div class="muted" id="rt-prog"></div><h2 id="rt-name" style="margin:0"></h2></div><button class="btn ghost" id="rt-back" style="min-height:40px;padding:6px 12px">Đổi tuyến</button></div>
+        <div id="rt-card"></div>
+        <div id="rt-msg"></div>
+      </div>
+    </div>
+    <div id="v-list">
     <div class="stats" style="margin:10px 0"><div class="stat"><small id="s-left-n"></small><b id="s-left"></b></div><div class="stat ok"><small id="s-done-n"></small><b id="s-done"></b></div></div>
     <p class="muted" id="paid-note" style="margin:-4px 0 8px"></p>
     <div id="queue-msg"></div>
@@ -70,6 +87,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
       <div class="seg" id="flt"><button data-f="left" aria-pressed="true">Chưa thu</button><button data-f="appt">Hẹn</button><button data-f="done">Đã thu</button><button data-f="all">Tất cả</button></div>
     </div>
     <div class="list" id="list"></div>
+    </div>
     <div id="main-msg" style="margin-top:8px"></div>
   </div>
 </div>
@@ -173,7 +191,7 @@ function render(){if(!V)return;applyQueue(V);
   $('paid-note').textContent=V.hiddenPaid?`Đã ẩn ${V.hiddenPaid} mã khách đã thanh toán (theo sổ tổng của anh Sơn).`:'';
   msg('queue-msg',Q.length?`Còn ${Q.length} thao tác chưa gửi được (mất mạng) — app tự gửi lại khi có mạng.`:'','err')}
 async function login(p){msg('login-msg','Đang vào…','okm');
-  try{const v=await call('login',{pin:p});PIN=p;ls.set('pin',p);V=v;ls.set('view',v);$('v-login').hidden=true;$('v-main').hidden=false;msg('login-msg','');render();syncAlarms();shiftUI()}
+  try{const v=await call('login',{pin:p});PIN=p;ls.set('pin',p);V=v;ls.set('view',v);$('v-login').hidden=true;$('v-main').hidden=false;msg('login-msg','');modeUI();render();syncAlarms();shiftUI()}
   catch(e){msg('login-msg',e.message)}}
 async function reload(quiet){if(!PIN)return;if(!quiet)msg('main-msg','Đang tải…','okm');
   try{await flush();const v=await call('login',{pin:PIN});V=v;ls.set('view',v);render();syncAlarms();if(!quiet)msg('main-msg','')}
@@ -367,7 +385,62 @@ function repExport(share){const x=repXlsx();if(!x.n){msg('r-msg','Không có h�
 $('r-xls').onclick=()=>repExport(false);$('r-share').onclick=()=>repExport(true);
 window.__openCode=c=>{if(V&&V.rows.find(r=>r.code===c)){document.querySelectorAll('.sheet').forEach(x=>x.hidden=true);openItem(c)}};
 
-if(PIN&&V){$('v-login').hidden=true;$('v-main').hidden=false;render();shiftUI();reload(true);if(HAS&&Native.takeCode){const c=Native.takeCode();if(c)setTimeout(()=>window.__openCode(c),300)}}
+/* ---------- đi tuyến ---------- */
+let RT=ls.get('rtCur',null),MODE=ls.get('mode','route');
+const today=()=>stamp(new Date()).slice(0,10);
+function rtState(t){const k='rt_'+today()+'_'+t;return{k,s:ls.get(k,{skip:[]})}}
+function rtRows(t){return V.rows.filter(r=>(r.route||'Chưa xếp tuyến')===t).sort((a,b)=>(a.ord||1e9)-(b.ord||1e9)||a.code.localeCompare(b.code))}
+function rtList(){const m={};V.rows.forEach(r=>{const t=r.route||'Chưa xếp tuyến';(m[t]=m[t]||{t,n:0,d:0,left:0,sum:0}).n++;if(r.done)m[t].d++;else{m[t].left++;m[t].sum+=r.amount}});
+  return Object.values(m).sort((a,b)=>a.t==='Chưa xếp tuyến'?1:b.t==='Chưa xếp tuyến'?-1:a.t.localeCompare(b.t,'vi',{numeric:true}))}
+function rtNext(t){const rows=rtRows(t),{s}=rtState(t),now=Date.now();
+  const due=r=>!r.done&&!(r.appt&&apMs(r.appt)>now);
+  let c=rows.find(r=>due(r)&&!s.skip.includes(r.code));if(c)return{r:c,round:1};
+  c=s.skip.map(code=>rows.find(r=>r.code===code)).find(r=>r&&due(r));return c?{r:c,round:2}:null}
+function modeUI(){$('v-route').hidden=MODE!=='route';$('v-list').hidden=MODE==='route';$('m-route').className='btn'+(MODE==='route'?'':' ghost');$('m-list').className='btn'+(MODE==='route'?' ghost':'');if(MODE==='route')rtRender()}
+$('m-route').onclick=()=>{MODE='route';ls.set('mode',MODE);modeUI()};$('m-list').onclick=()=>{MODE='list';ls.set('mode',MODE);modeUI()};
+function rtRender(){if(!V)return;const L=rtList();if(RT&&!L.find(x=>x.t===RT))RT=null;$('rt-pick').hidden=!!RT;$('rt-run').hidden=!RT;
+  if(!RT){$('rt-list').innerHTML=L.length?L.map(x=>`<button class="route" data-t="${esc(x.t)}"><div><b>${esc(x.t)}</b><div class="muted">Còn ${x.left}/${x.n} nhà · ${dots(x.sum)}</div><div class="bar2"><i style="width:${x.n?Math.round(x.d/x.n*100):0}%"></i></div></div><div style="font-size:22px">›</div></button>`).join(''):'<p class="muted">Chưa có nhà nào kỳ này.</p>';return}
+  const rows=rtRows(RT),done=rows.filter(r=>r.done),nx=rtNext(RT),{s}=rtState(RT);
+  $('rt-name').textContent=RT;$('rt-prog').textContent=`Đã thu ${done.length}/${rows.length} nhà · ${dots(done.reduce((t,r)=>t+r.amount,0))}`;
+  if(!nx){const ap=rows.filter(r=>!r.done&&r.appt),sk=rows.filter(r=>!r.done&&!r.appt);
+    $('rt-card').innerHTML=`<div class="house" style="border-color:var(--ok)"><b style="font-size:20px">Xong tuyến ${esc(RT)} 🎉</b><div>Thu ${done.length} nhà · <b>${dots(done.reduce((t,r)=>t+r.amount,0))}</b></div>${ap.length?`<div>⏰ Hẹn: ${ap.map(r=>`${esc(r.code.slice(-5))} ${esc(r.name||'')} (${esc(r.appt.slice(11))} ${esc(r.appt.slice(0,5))})`).join(', ')}</div>`:''}${sk.length?`<div>Còn chưa thu: ${sk.length} nhà</div>`:''}<button class="btn ghost" id="rt-again">Xem lại nhà vắng</button></div>`;
+    $('rt-again').onclick=()=>{const st=rtState(RT);ls.set(st.k,{skip:[]});rtRender()};return}
+  const r=nx.r,idx=rows.indexOf(r)+1,ab=r.absent||0;
+  $('rt-card').innerHTML=`<div class="house"><div class="ord">Nhà ${idx}/${rows.length}${nx.round===2?' · vòng 2 (nhà vắng)':''}${ab?` · <span class="pill ${ab>=2?'late':'ap'}">vắng ${ab} lần</span>`:''}${r.appt?` · <span class="pill ${apMs(r.appt)<Date.now()?'late':'ap'}">⏰ hẹn ${esc(r.appt.slice(11))}</span>`:''}</div>
+    <div class="code">${esc(r.code.slice(0,-5))}<span style="color:var(--accent)">${esc(r.code.slice(-5))}</span></div>
+    ${r.name?`<div style="font-size:18px;font-weight:700">${esc(r.name)}</div>`:''}${r.addr?`<div class="addr">📍 ${esc(r.addr)}</div>`:''}
+    <div class="amt">${dots(r.amount)} đ</div>
+    <div class="row"><button class="btn ghost" id="rt-nav"${r.geo?'':' disabled'}>Chỉ đường</button><button class="btn ghost" id="rt-print">In biên nhận</button></div>
+    <button class="btn ok big" id="rt-done">✓ Đã thu — sang nhà kế</button>
+    <div class="row"><button class="btn bad" id="rt-absent">Vắng nhà</button><button class="btn ghost" id="rt-appt">⏰ Hẹn lần sau</button></div>
+    <div id="rt-apbox" hidden style="display:grid;gap:8px"><div class="chips2"><button data-h="1">+1 giờ</button><button data-t="17">17h</button><button data-t="19">19h tối</button><button data-d="1">Sáng mai</button><button data-d="2">Ngày mốt</button></div>
+      <div class="row"><input type="datetime-local" id="rt-when"><button class="btn" id="rt-apsave" style="flex:0 0 auto">Lưu hẹn</button></div></div>
+    <button class="btn ghost" id="rt-more" style="min-height:40px">Lưu vị trí nhà · ghi tên / địa chỉ…</button>
+  </div>`;
+  $('rt-nav').onclick=()=>{const u='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(r.geo);if(HAS&&Native.open)Native.open(u);else window.open(u,'_blank')};
+  $('rt-print').onclick=async()=>{const png=drawReceipt(r,r.name);msg('rt-msg','Đang in…','okm');try{await printPng(png,+ls.get('copies',1));msg('rt-msg','Đã in. Nhận tiền xong bấm "Đã thu".','okm')}catch(e){msg('rt-msg',e.message)}};
+  $('rt-done').onclick=()=>rtDone(r);
+  $('rt-absent').onclick=()=>rtAbsent(r);
+  $('rt-appt').onclick=()=>{$('rt-apbox').hidden=!$('rt-apbox').hidden};
+  $('rt-apbox').querySelector('.chips2').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=new Date();
+    if(b.dataset.h)d.setTime(d.getTime()+ +b.dataset.h*3600e3);else if(b.dataset.t){d.setHours(+b.dataset.t,0,0,0);if(d<new Date())d.setDate(d.getDate()+1)}else{d.setDate(d.getDate()+ +b.dataset.d);d.setHours(8,0,0,0)}
+    rtAppt(r,stamp(d))};
+  $('rt-apsave').onclick=()=>{const v=$('rt-when').value;if(!v){msg('rt-msg','Chọn ngày giờ.');return}rtAppt(r,stamp(new Date(v)))};
+  $('rt-more').onclick=()=>openItem(r.code)}
+async function rtDone(r){$('rt-done').disabled=true;const g=recentLoc(),at=stamp(new Date());let m=`Đã thu ${r.code.slice(-5)} · ${dots(r.amount)}.`;
+  try{V=await call('done',{pin:PIN,ky:V.ky,code:r.code,name:r.name,lat:g&&g.lat,lng:g&&g.lng});ls.set('view',V);if(HAS&&Native.unschedule)Native.unschedule(r.code)}
+  catch(e){if(/kết nối|mạng|lỗi \d/i.test(e.message)){Q.push({a:'done',ky:V.ky,code:r.code,name:r.name,at,lat:g&&g.lat,lng:g&&g.lng});ls.set('queue',Q);m+=' (mất mạng — đã lưu, tự gửi sau)'}else{msg('rt-msg',e.message);$('rt-done').disabled=false;return}}
+  render();rtRender();msg('rt-msg',m,'okm');window.scrollTo({top:0,behavior:'smooth'})}
+async function rtAbsent(r){const st=rtState(RT);if(!st.s.skip.includes(r.code)){st.s.skip.push(r.code);ls.set(st.k,st.s)}
+  try{V=await call('absent',{pin:PIN,ky:V.ky,code:r.code});ls.set('view',V)}catch(e){r.absent=(r.absent||0)+1}
+  render();rtRender();msg('rt-msg',`Nhà ${r.code.slice(-5)} vắng — để cuối tuyến, đi xong sẽ quay lại.`,'okm')}
+async function rtAppt(r,when){try{V=await call('setAppt',{pin:PIN,ky:V.ky,code:r.code,when,note:'hẹn khi đi tuyến'});ls.set('view',V);syncAlarms();render();rtRender();msg('rt-msg',`Đã hẹn ${r.code.slice(-5)} lúc ${when} — đến giờ điện thoại nhắc.`,'okm')}
+  catch(e){msg('rt-msg',e.message)}}
+$('rt-list').onclick=e=>{const b=e.target.closest('.route');if(!b)return;RT=b.dataset.t;msg('rt-msg','');ls.set('rtCur',RT);rtRender()};
+$('rt-back').onclick=()=>{RT=null;ls.set('rtCur',null);rtRender()};
+const _render=render;render=function(){_render();if(MODE==='route'&&!$('v-route').hidden)rtRender()};
+
+if(PIN&&V){$('v-login').hidden=true;$('v-main').hidden=false;modeUI();render();shiftUI();reload(true);if(HAS&&Native.takeCode){const c=Native.takeCode();if(c)setTimeout(()=>window.__openCode(c),300)}}
 </script>
 </body>
 </html>

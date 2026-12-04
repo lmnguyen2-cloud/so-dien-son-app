@@ -46,5 +46,8 @@ console.log('kha:',JSON.stringify(await p.evaluate(pin=>window.__thu({a:'login',
 await p.evaluate(()=>{const so=window.__thuEnv.SpreadsheetApp.create('Hoa Don T12.2026');window.__thuEnv.books['SOxxxxxxxxxxxxxxxxxxxxxx1']=so;so.getSheets()[0].getRange(1,1,1,5).setValues([['HUY 3.12.26','PB20050000012',300000,'HT',0.02]])});
 await p.fill('#th-so','https://docs.google.com/spreadsheets/d/SOxxxxxxxxxxxxxxxxxxxxxx1/edit');await p.dispatchEvent('#th-so','input');await p.click('#th-so-go');await p.waitForTimeout(300);console.log('so:',await N('#th-so-note'));
 console.log('huy sau đối chiếu:',JSON.stringify(await p.evaluate(pin=>window.__thu({a:'login',pin}).rows.map(r=>r.code.slice(-2)+':'+r.amount+(r.paid?':PAID':'')),pin)));
+await p.click('#th-tbox summary');let csv='Nguồn,Tuyến,Thứ tự,Mã KH,Tên KH,Địa chỉ\n';for(let i=0;i<160;i++)csv+=`HUY,${i<100?'Tuyến 1':''},${i<100?100-i:''},PB2005${String(1000000+i).slice(-7)},,${i===0?'Ấp 1':''}\n`;csv+='KHA,Tuyến A,,PB11070000052,Chị Năm,Chợ\n';
+await p.setInputFiles('#th-tfile',{name:'tuyen.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});await p.waitForTimeout(800);console.log('tuyến:',await N('#th-tnote'));
+console.log('route view:',JSON.stringify(await p.evaluate(pin=>{const v=window.__thu({a:'login',pin:pin}).rows;return v.filter(r=>r.route).map(r=>r.code.slice(-3)+':'+r.route+':'+r.ord).slice(0,5)},await p.evaluate(()=>TH.ag[1].pin))));
 console.log('token leaked to thu?',JSON.stringify(await p.evaluate(()=>window.__thuTok)));
 console.log('errs',errs);await b.close()})();

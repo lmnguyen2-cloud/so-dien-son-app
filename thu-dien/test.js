@@ -54,4 +54,12 @@ r = call({ a: 'login', pin: '2222' }); const p1 = r.rows.find(x => x.code === 'P
 eq([p1.paid, p1.amount, p2.paid, p2.amount], [true, 0, false, 100000], 'paid hidden data');
 r = call({ a: 'adminInfo', key: KEY }); eq([r.agents.find(a => a.src === 'KHA').n, !!r.sync], [1, true], 'admin excludes paid');
 r = call({ a: 'push', key: KEY, src: 'KHA', ky: '02/2027', rows: [['PB11070000001', 999]] }); eq(r.keptDone, 1, 'push keeps paid');
+// tuyến + vắng
+r = call({ a: 'setRoutes', key: KEY, src: 'kha', rows: [['PB11070000002', 'Tuyến 1', 1, '', 'Ấp 1'], ['PB11070000009', 'Tuyến 2', 1, 'Lê D', '']] }); eq([r.n, r.routes['Tuyến 1']], [2, 1], 'setRoutes');
+r = call({ a: 'login', pin: '2222' }); const q2 = r.rows.find(x => x.code === 'PB11070000002'); eq([q2.route, q2.ord, q2.addr], ['Tuyến 1', 1, 'Ấp 1'], 'route in view');
+r = call({ a: 'absent', pin: '2222', ky: r.ky, code: 'PB11070000002' }); eq(r.rows.find(x => x.code === 'PB11070000002').absent, 1, 'absent');
+r = call({ a: 'push', key: KEY, src: 'KHA', ky: '02/2027', rows: [['PB11070000009', 50000]] }); r = call({ a: 'login', pin: '2222' }); eq(r.rows.find(x => x.code === 'PB11070000009').name, 'Lê D', 'push name from route');
+r = call({ a: 'setRoutes', key: KEY, src: 'KHA', rows: [['PB11070000002', 'Tuyến 3', 2]] }); r = call({ a: 'login', pin: '2222' }); eq([r.rows.find(x => x.code === 'PB11070000002').route, r.rows.find(x => x.code === 'PB11070000009').route], ['Tuyến 3', undefined], 'replace routes');
+r = call({ a: 'setRoutes', key: KEY, src: 'KHA', rows: [['PB11070000009', 'Tuyến 4', 1]], append: true }); r = call({ a: 'login', pin: '2222' }); eq([r.rows.find(x => x.code === 'PB11070000002').route, r.rows.find(x => x.code === 'PB11070000009').route], ['Tuyến 3', 'Tuyến 4'], 'append routes');
+r = call({ a: 'setRoutes', key: KEY, src: 'KHA', rows: [['PB11070000002', 'Tuyến 5', 1]], append: true }); r = call({ a: 'login', pin: '2222' }); eq(r.rows.find(x => x.code === 'PB11070000002').route, 'Tuyến 5', 'append overrides');
 console.log(ok ? 'TẤT CẢ OK' : 'CÓ LỖI'); process.exit(ok ? 0 : 1);

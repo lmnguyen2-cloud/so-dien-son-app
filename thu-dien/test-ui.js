@@ -9,7 +9,7 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
     const call=b=>JSON.parse(G.doPost({postData:{contents:JSON.stringify(b)}}).t);
     call({a:'agentsSet',key:G.MA_QUAN_LY,agents:[{name:'Huy Phạm',src:'HUY',phone:'0909 123 456',pin:'1111'}]});
     call({a:'push',key:G.MA_QUAN_LY,src:'HUY',ky:'12/2026',rows:[['PB20050001234',452300],['PB20050005678',1005000],['PB20050009999',215000]]});
-    window.__srv=call;window.__offline=false;window.__printed=[];
+    window.__srv=call;window.__key=G.MA_QUAN_LY;window.__offline=false;window.__printed=[];
     window.Native={isApp:()=>true,toast(){},copy(){},
       http(id,url){setTimeout(()=>{if(window.__offline){window.__httpDone(id,'0','');return}const q=decodeURIComponent(url.split('?q=')[1]);window.__httpDone(id,'200',JSON.stringify(call(JSON.parse(q))))},30)},
       printers(){setTimeout(()=>window.__printers(JSON.stringify([{name:'MTP-II',addr:'66:22:AA:BB:CC:01'},{name:'Tai nghe',addr:'11:22:33:44:55:66'}]),''),20)},
@@ -21,7 +21,7 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
   const T = s => p.$eval(s, e => e.innerText.replace(/\n+/g, ' | '));
   await p.fill('#pin', '9'); await p.click('#go'); await p.waitForTimeout(100); console.log('sai PIN:', await T('#login-msg'));
   await p.fill('#pin', '1111'); await p.click('#go'); await p.waitForTimeout(150);
-  console.log('main:', await T('#who'), '| kỳ', await T('#ky'), '|', await T('.stats'));
+  await p.click('#m-list'); console.log('main:', await T('#who'), '| kỳ', await T('#ky'), '|', await T('.stats'));
   console.log('list:', await T('#list'));
   await p.fill('#q', '5678'); await p.waitForTimeout(30); console.log('tìm:', await T('#list')); await p.fill('#q', '');
   await p.click('.item[data-c="PB20050001234"]'); await p.waitForTimeout(50);
@@ -62,6 +62,18 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
   if(process.env.SHOT2){await p.screenshot({path:process.env.SHOT2})}
   await p.click('#sh-rep [data-close]');
   console.log('ẩn paid:',JSON.stringify(await p.evaluate(async()=>{const h=Native.http;Native.http=(id,u)=>setTimeout(()=>window.__httpDone(id,'200',JSON.stringify({ok:true,ky:'12/2026',agent:V.agent,rows:[{code:'PB1',amount:0,paid:true},{code:'PB2',amount:5000}]})),5);const v=await call('login',{pin:'1111'});Native.http=h;V=v;render();return [v.rows.length,v.hiddenPaid,document.getElementById('paid-note').innerText]})));
+  // đi tuyến
+  await p.evaluate(()=>{const K=window.__key;window.__srv({a:'push',key:K,src:'HUY',ky:'12/2026',rows:[['PB20050000011',100000],['PB20050000012',200000],['PB20050000013',300000],['PB20050000014',400000]]});
+    window.__srv({a:'setRoutes',key:K,src:'HUY',rows:[['PB20050000012','Tuyến 1',1,'Chị Hai','Ấp 1'],['PB20050000011','Tuyến 1',2,'Anh Ba','Ấp 2'],['PB20050000013','Tuyến 1',3,'',''],['PB20050000014','Tuyến 2',1,'','Ấp 9']]})});
+  await p.click('#reload');await p.waitForTimeout(200);await p.click('#m-route');await p.waitForTimeout(50);console.log('tuyến:',await T('#rt-list'));
+  await p.click('.route[data-t="Tuyến 1"]');await p.waitForTimeout(30);console.log('nhà 1:',await T('#rt-card'));
+  await p.click('#rt-done');await p.waitForTimeout(150);console.log('sau thu:',await T('#rt-prog'),'|',await T('#rt-card .ord'),await T('#rt-card .code'));
+  await p.click('#rt-absent');await p.waitForTimeout(150);console.log('vắng →',await T('#rt-card .code'),'|',await T('#rt-msg'));
+  await p.click('#rt-appt');await p.click('#rt-apbox button[data-d="1"]');await p.waitForTimeout(150);console.log('hẹn →',await T('#rt-card .ord'),await T('#rt-card .code'),'|',await T('#rt-msg'),'| alarms',JSON.stringify(await p.evaluate(()=>Object.keys(window.Native._al))));
+  await p.click('#rt-done');await p.waitForTimeout(150);console.log('vòng 2 thu xong →',await T('#rt-card'));
+  console.log('server:',JSON.stringify(await p.evaluate(()=>window.__srv({a:'login',pin:'1111'}).rows.filter(r=>r.route).map(r=>[r.code.slice(-2),r.done,r.absent||0,r.appt?1:0]))));
+  if(process.env.SHOT3){await p.click('#rt-back');await p.click('.route[data-t="Tuyến 2"]');await p.waitForTimeout(30);await p.screenshot({path:process.env.SHOT3})}
+  await p.click('#m-list');
   console.log('docSo:', JSON.stringify(await p.evaluate(() => [docSo(452300), docSo(1005000), docSo(215000), docSo(21), docSo(1000015)])));
   console.log('errs', errs); await b.close();
 })();
