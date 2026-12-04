@@ -49,5 +49,13 @@ console.log('huy sau đối chiếu:',JSON.stringify(await p.evaluate(pin=>windo
 await p.click('#th-tbox summary');let csv='Nguồn,Tuyến,Thứ tự,Mã KH,Tên KH,Địa chỉ\n';for(let i=0;i<160;i++)csv+=`HUY,${i<100?'Tuyến 1':''},${i<100?100-i:''},PB2005${String(1000000+i).slice(-7)},,${i===0?'Ấp 1':''}\n`;csv+='KHA,Tuyến A,,PB11070000052,Chị Năm,Chợ\n';
 await p.setInputFiles('#th-tfile',{name:'tuyen.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});await p.waitForTimeout(800);console.log('tuyến:',await N('#th-tnote'));
 console.log('route view:',JSON.stringify(await p.evaluate(pin=>{const v=window.__thu({a:'login',pin:pin}).rows;return v.filter(r=>r.route).map(r=>r.code.slice(-3)+':'+r.route+':'+r.ord).slice(0,5)},await p.evaluate(()=>TH.ag[1].pin))));
+// đại lý gửi lô → Nhận lô
+await p.evaluate(()=>{const a=TH.ag[0],K=window.__KEY,v=window.__thu({a:'login',pin:a.pin});window.__thu({a:'push',key:K,src:a.src,ky:v.ky,rows:[['PB11070000901',150000],['PB11070000902',450000]]});
+  ['PB11070000901','PB11070000902'].forEach(c=>window.__thu({a:'done',pin:a.pin,ky:v.ky,code:c}));window.__sendRes=window.__thu({a:'send',pin:a.pin,codes:['PB11070000901','PB11070000902']})});
+console.log('send:',JSON.stringify(await p.evaluate(()=>window.__sendRes)));
+await p.click('#t-lo');await p.click('#in-load');await p.waitForTimeout(300);console.log('inbox:',await N('#in-list'));
+await p.click('#in-list button[data-in="0"]');await p.waitForTimeout(100);console.log('nạp:',await N('#l-chknote'),'|',await N('#l-stats'));
+const before=await p.evaluate(()=>window.__T.Sheet1.length);await p.click('#l-ins');await p.click('#l-ins');await p.waitForTimeout(800);console.log('ghi:',await N('#l-chknote'));
+console.log('sổ:',JSON.stringify(await p.evaluate(()=>window.__T.Sheet1.filter(r=>/^PB1107000090/.test(r[1]||'')).map(r=>[r[0],r[1],r[2],r[5]]))),'| inbox recv',JSON.stringify(await p.evaluate(()=>window.__thu({a:'inbox',key:window.__KEY}).lots.map(x=>[x.lot,!!x.recv]))));
 console.log('token leaked to thu?',JSON.stringify(await p.evaluate(()=>window.__thuTok)));
 console.log('errs',errs);await b.close()})();

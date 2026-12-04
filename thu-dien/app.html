@@ -126,6 +126,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
   <div class="row"><label>Số tiền từ<input id="r-min" inputmode="numeric" placeholder="0"></label><label>Đến<input id="r-max" inputmode="numeric" placeholder="không giới hạn"></label></div>
   <input id="r-q" placeholder="Lọc theo mã, tên hoặc địa chỉ" autocomplete="off">
   <div class="stat"><small id="r-f-n">Đang lọc</small><b id="r-f"></b></div>
+  <button class="btn ok" id="r-send" disabled>📤 Gửi anh Sơn</button>
   <div class="row"><button class="btn" id="r-xls">Xuất Excel</button><button class="btn ghost" id="r-share">Gửi file Excel</button></div>
   <div id="r-msg"></div>
   <div id="r-list" style="display:grid;gap:8px"></div>
@@ -248,7 +249,7 @@ function openItem(code){const r=V.rows.find(x=>x.code===code);if(!r)return;CUR=r
   $('d-code').textContent=r.code;$('d-amt').textContent=dots(r.amount)+' đ';$('d-words').textContent=docSo(r.amount);
   $('d-name').value=r.name||'';drawReceipt(r,r.name);
   $('d-state').innerHTML=r.done?`<div class="msg okm">Đã thu lúc ${esc(r.at||'')}${r.q?' — chờ gửi lên máy chủ':''}</div>`:'';
-  $('d-done').hidden=r.done;$('d-vtp').hidden=r.done;$('d-undo').hidden=!r.done;$('d-print').textContent=r.done?'In lại biên nhận':'In biên nhận';
+  $('d-done').hidden=r.done;$('d-vtp').hidden=r.done;$('d-undo').hidden=!r.done||!!r.sent;$('d-print').textContent=r.done?'In lại biên nhận':'In biên nhận';
   $('d-addr').value=r.addr||'';$('d-nav').disabled=!r.geo;$('d-loc').textContent=r.geo?'📍 Cập nhật vị trí nhà':'📍 Lưu vị trí nhà';
   $('d-apbox').hidden=r.done;$('d-apbox').open=!!r.appt;$('d-unappt').hidden=!r.appt;$('d-anote').value='';
   $('d-when').value=r.appt?r.appt.replace(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}:\d{2})$/,'$3-$2-$1T$4'):'';
@@ -362,12 +363,13 @@ function repQuick(q){const t=new Date();let f=new Date(t);if(q==='7')f.setDate(t
 function repRows(){if(!REP)return[];const f=$('r-from').value,t=$('r-to').value,mn=numIn($('r-min').value),mx=numIn($('r-max').value);
   const nq=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d'),q=nq($('r-q').value.trim());const out=[];
   REP.days.forEach(d=>{const di=dayIso(d.day);if(f&&di<f)return;if(t&&di>t)return;
-    d.items.forEach(x=>{if(mn!=null&&x[2]<mn)return;if(mx!=null&&x[2]>mx)return;if(q&&!(nq(x[0]).includes(q)||nq(x[1]).includes(q)||nq(x[4]).includes(q)))return;out.push({day:d.day,time:x[3],code:x[0],name:x[1],amt:x[2],addr:x[4]||'',ky:x[5]||''})})});
+    d.items.forEach(x=>{if(mn!=null&&x[2]<mn)return;if(mx!=null&&x[2]>mx)return;if(q&&!(nq(x[0]).includes(q)||nq(x[1]).includes(q)||nq(x[4]).includes(q)))return;out.push({day:d.day,time:x[3],code:x[0],name:x[1],amt:x[2],addr:x[4]||'',ky:x[5]||'',sent:x[6]||''})})});
   return out}
 function repRender(){if(!REP)return;const rows=repRows(),by={};rows.forEach(r=>(by[r.day]=by[r.day]||[]).push(r));
   $('r-f-n').textContent=`Đang lọc · ${rows.length} hộ`;$('r-f').textContent=dots(rows.reduce((t,r)=>t+r.amt,0));
   const days=Object.keys(by);$('r-xls').disabled=$('r-share').disabled=!rows.length;
-  $('r-list').innerHTML=days.length?days.map((d,i)=>{const it=by[d];return `<details class="day"${i?'':' open'}><summary><span>${esc(d)} · ${it.length} hộ</span><span style="font-family:var(--mono)">${dots(it.reduce((t,r)=>t+r.amt,0))}</span></summary><table>${it.map(x=>`<tr><td>${esc(x.time)}</td><td>${esc(x.code.slice(-5))} ${esc(x.name)}</td><td class="n">${dots(x.amt)}</td></tr>`).join('')}</table></details>`}).join(''):'<p class="muted">Không có hộ nào khớp bộ lọc.</p>'}
+  const ns=rows.filter(r=>!r.sent&&r.amt>0);sendArm=0;$('r-send').disabled=!ns.length;$('r-send').textContent=ns.length?`📤 Gửi anh Sơn ${ns.length} mã chưa gửi · ${dots(ns.reduce((t,r)=>t+r.amt,0))}`:'📤 Gửi anh Sơn (không còn mã chưa gửi)';
+  $('r-list').innerHTML=days.length?days.map((d,i)=>{const it=by[d];return `<details class="day"${i?'':' open'}><summary><span>${esc(d)} · ${it.length} hộ</span><span style="font-family:var(--mono)">${dots(it.reduce((t,r)=>t+r.amt,0))}</span></summary><table>${it.map(x=>`<tr><td>${esc(x.time)}</td><td>${esc(x.code.slice(-5))} ${esc(x.name)}${x.sent?' <span class="pill ok" title="'+esc(x.sent)+'">đã gửi</span>':''}</td><td class="n">${dots(x.amt)}</td></tr>`).join('')}</table></details>`}).join(''):'<p class="muted">Không có hộ nào khớp bộ lọc.</p>'}
 ['r-from','r-to','r-min','r-max','r-q'].forEach(id=>$(id).addEventListener('input',()=>{if(id==='r-from'||id==='r-to')document.querySelectorAll('#r-quick button').forEach(b=>b.setAttribute('aria-pressed','false'));repRender()}));
 ['r-min','r-max'].forEach(id=>$(id).addEventListener('change',()=>{const n=numIn($(id).value);$(id).value=n==null?'':dots(n)}));
 $('r-quick').onclick=e=>{const b=e.target.closest('button');if(b)repQuick(b.dataset.q)};
@@ -412,6 +414,13 @@ const dayTxt=iso=>iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4);
 function repExport(share){const x=repXlsx();if(!x.n){msg('r-msg','Không có hộ nào để xuất.');return}const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   if(HAS&&Native.saveFile){Native.saveFile(x.name,x.b64,mime,!!share);msg('r-msg',`${share?'Đang mở chia sẻ':'Đã lưu'} ${x.name} (${x.n} hộ · ${dots(x.sum)}) — thư mục Download/ThuDien.`,'okm');return}
   const a=document.createElement('a');a.href='data:'+mime+';base64,'+x.b64;a.download=x.name;document.body.appendChild(a);a.click();a.remove();msg('r-msg',`Đã tải ${x.name}.`,'okm')}
+let sendArm=0;
+$('r-send').onclick=async()=>{const ns=repRows().filter(r=>!r.sent&&r.amt>0);if(!ns.length)return;
+  if(!sendArm){sendArm=1;setTimeout(()=>sendArm=0,12000);msg('r-msg',`Gửi ${ns.length} mã (${dots(ns.reduce((t,r)=>t+r.amt,0))}) đang lọc cho anh Sơn? Bấm "Gửi anh Sơn" lần nữa để gửi.`,'okm');return}
+  sendArm=0;$('r-send').disabled=true;msg('r-msg','Đang gửi…','okm');
+  try{const j=await call('send',{pin:PIN,codes:ns.map(r=>r.code)});REP=await call('report',{pin:PIN,limit:400});repRender();
+    msg('r-msg',`Đã gửi lô ${j.lot}: ${j.n} mã · ${dots(j.sum)}${j.skip?` (bỏ ${j.skip} mã đã gửi/không hợp lệ)`:''}. Mã đã gửi không hủy "đã thu" được nữa.`,'okm')}
+  catch(e){msg('r-msg',e.message);$('r-send').disabled=false}};
 $('r-xls').onclick=()=>repExport(false);$('r-share').onclick=()=>repExport(true);
 window.__openCode=c=>{if(V&&V.rows.find(r=>r.code===c)){document.querySelectorAll('.sheet').forEach(x=>x.hidden=true);openItem(c)}};
 

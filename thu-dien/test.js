@@ -62,4 +62,17 @@ r = call({ a: 'push', key: KEY, src: 'KHA', ky: '02/2027', rows: [['PB1107000000
 r = call({ a: 'setRoutes', key: KEY, src: 'KHA', rows: [['PB11070000002', 'Tuyến 3', 2]] }); r = call({ a: 'login', pin: '2222' }); eq([r.rows.find(x => x.code === 'PB11070000002').route, r.rows.find(x => x.code === 'PB11070000009').route], ['Tuyến 3', undefined], 'replace routes');
 r = call({ a: 'setRoutes', key: KEY, src: 'KHA', rows: [['PB11070000009', 'Tuyến 4', 1]], append: true }); r = call({ a: 'login', pin: '2222' }); eq([r.rows.find(x => x.code === 'PB11070000002').route, r.rows.find(x => x.code === 'PB11070000009').route], ['Tuyến 3', 'Tuyến 4'], 'append routes');
 r = call({ a: 'setRoutes', key: KEY, src: 'KHA', rows: [['PB11070000002', 'Tuyến 5', 1]], append: true }); r = call({ a: 'login', pin: '2222' }); eq(r.rows.find(x => x.code === 'PB11070000002').route, 'Tuyến 5', 'append overrides');
+// gửi lô cho anh Sơn
+r = call({ a: 'push', key: KEY, src: 'HUNG', ky: '02/2027', rows: [] });
+r = call({ a: 'agentsSet', key: KEY, agents: [{ name: 'Huy', src: 'HUY', phone: '0901', pin: '1111' }, { name: 'Kha', src: 'KHA', phone: '0902', pin: '2222' }, { name: 'Hùng', src: 'HUNG', phone: '0903', pin: '3333' }] });
+r = call({ a: 'push', key: KEY, src: 'HUNG', ky: '02/2027', rows: [['PB11070000101', 150000], ['PB11070000102', 450000], ['PB11070000103', 90000]] });
+call({ a: 'done', pin: '3333', ky: '02/2027', code: 'PB11070000101' }); call({ a: 'done', pin: '3333', ky: '02/2027', code: 'PB11070000102' });
+const dd = new Date(), LOT = 'HUNG ' + dd.getDate() + '.' + (dd.getMonth() + 1) + '.' + String(dd.getFullYear()).slice(2);
+r = call({ a: 'send', pin: '3333', codes: ['PB11070000101', 'PB11070000102', 'PB11070000103'] }); eq([r.lot, r.n, r.sum, r.skip], [LOT, 2, 600000, 1], 'send');
+r = call({ a: 'send', pin: '3333', codes: ['PB11070000101'] }); eq([r.n, r.skip], [0, 1], 'send twice');
+try { call({ a: 'undo', pin: '3333', ky: '02/2027', code: 'PB11070000101' }); eq(1, 0, 'undo sent'); } catch (e) { eq(e.message.slice(0, 18), 'Mã đã gửi anh Sơn ', 'undo sent blocked'); }
+r = call({ a: 'login', pin: '3333' }); eq(r.rows.find(x => x.code === 'PB11070000102').sent.slice(0, LOT.length), LOT, 'sent in view');
+r = call({ a: 'report', pin: '3333' }); eq(r.days[0].items.filter(x => x[6]).length, 2, 'report sent');
+r = call({ a: 'inbox', key: KEY }); eq([r.lots.length, r.lots[0].lot, r.lots[0].rows.length, r.lots[0].agent, r.lots[0].recv], [1, LOT, 2, 'Hùng', ''], 'inbox');
+r = call({ a: 'inboxAck', key: KEY, lot: LOT }); eq(r.n, 2, 'ack'); r = call({ a: 'inbox', key: KEY }); eq([r.lots.length, !!r.lots[0].recv], [1, true], 'inbox after ack');
 console.log(ok ? 'TẤT CẢ OK' : 'CÓ LỖI'); process.exit(ok ? 0 : 1);

@@ -59,6 +59,7 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
   await p.fill('#r-q','');await p.dispatchEvent('#r-q','input');
   await p.click('#r-share');const sv=await p.evaluate(()=>window.__saved);console.log('xuất:',sv.n,sv.sh,await T('#r-msg'));require('fs').writeFileSync(process.env.XOUT||'/tmp/thu.xlsx',Buffer.from(sv.b,'base64'));
   await p.click('#r-quick button[data-q=all]');console.log('tất cả:',await T('#r-f-n'));
+  console.log('nút gửi:',await T('#r-send'));await p.click('#r-send');console.log('hỏi:',await T('#r-msg'));await p.click('#r-send');await p.waitForTimeout(200);console.log('gửi:',await T('#r-msg'),'| nút',await T('#r-send'),'| list',await T('#r-list'));
   if(process.env.SHOT2){await p.screenshot({path:process.env.SHOT2})}
   await p.click('#sh-rep [data-close]');
   console.log('ẩn paid:',JSON.stringify(await p.evaluate(async()=>{const h=Native.http;Native.http=(id,u)=>setTimeout(()=>window.__httpDone(id,'200',JSON.stringify({ok:true,ky:'12/2026',agent:V.agent,rows:[{code:'PB1',amount:0,paid:true},{code:'PB2',amount:5000}]})),5);const v=await call('login',{pin:'1111'});Native.http=h;V=v;render();return [v.rows.length,v.hiddenPaid,document.getElementById('paid-note').innerText]})));

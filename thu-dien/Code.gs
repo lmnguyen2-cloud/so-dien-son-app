@@ -7,7 +7,7 @@
 const MA_QUAN_LY = 'doi-ma-quan-ly';
 const P = PropertiesService.getScriptProperties();
 const TZ = 'Asia/Ho_Chi_Minh';
-const HEAD = ['Kỳ', 'Mã KH', 'Tên KH', 'Số tiền', 'Trạng thái', 'Giờ thu', 'Ghi chú', 'Địa chỉ', 'Tọa độ nhà', 'Hẹn', 'Nơi thu', 'Vắng'];
+const HEAD = ['Kỳ', 'Mã KH', 'Tên KH', 'Số tiền', 'Trạng thái', 'Giờ thu', 'Ghi chú', 'Địa chỉ', 'Tọa độ nhà', 'Hẹn', 'Nơi thu', 'Vắng', 'Gửi sổ'];
 const DONE = 'Đã thu';
 const PAID = 'Đã TT (sổ)';   // sổ tổng tháng đã tính % (cột D + E) → cước về 0, app đại lý ẩn mã
 
@@ -73,12 +73,16 @@ function agentByPin_(pin) {
 }
 // ---------- tuyến (anh Sơn sắp): tab "Tuyen" Nguồn · Tuyến · Thứ tự · Mã KH · Tên KH · Địa chỉ ----------
 function routeTab_() { const b = book_(); let s = b.getSheetByName('Tuyen'); if (!s) { s = b.insertSheet('Tuyen'); s.getRange(1, 1, 1, 6).setValues([['Nguồn', 'Tuyến', 'Thứ tự', 'Mã KH', 'Tên KH', 'Địa chỉ']]).setFontWeight('bold'); s.setFrozenRows(1); s.getRange('A:B').setNumberFormat('@'); s.getRange('D:F').setNumberFormat('@'); } return s; }
+// lô đại lý gửi anh Sơn (Nhận lô của Sổ Điện Sơn lấy về)
+const INBOX_HEAD = ['Thời gian', 'Nguồn', 'Lô', 'Mã KH', 'Số tiền', 'Đại lý', 'Anh nhận'];
+function inboxTab_() { const b = book_(); let s = b.getSheetByName('Lo gui'); if (!s) { s = b.insertSheet('Lo gui'); s.getRange(1, 1, 1, 7).setValues([INBOX_HEAD]).setFontWeight('bold'); s.setFrozenRows(1); s.getRange('A:D').setNumberFormat('@'); s.getRange('G:G').setNumberFormat('@'); } return s; }
+function lotDay_() { const m = Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy').split('/'); return +m[0] + '.' + +m[1] + '.' + m[2].slice(2); }
 function routes_(src) { const s = routeTab_(), n = s.getLastRow(), m = {}; if (n < 2) return m;
   s.getRange(2, 1, n - 1, 6).getValues().forEach(r => { if (src && norm_(r[0]) !== src) return; const c = String(r[3]).trim().toUpperCase(); if (c) m[c] = { t: String(r[1]).trim(), o: +r[2] || 0, name: String(r[4]).trim(), addr: String(r[5]).trim() }; }); return m; }
 function view_(a, ky) {
   const s = agentTab_(a.src), v = rows_(s); ky = ky || curKy_(v);
   const list = [], R = routes_(a.src);
-  v.forEach((r, i) => { if (kyTxt_(r[0]) === ky && String(r[1]).trim()) list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: +r[3] || 0, done: r[4] === DONE, paid: r[4] === PAID, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]), absent: +r[11] || 0 }); });
+  v.forEach((r, i) => { if (kyTxt_(r[0]) === ky && String(r[1]).trim()) list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: +r[3] || 0, done: r[4] === DONE, paid: r[4] === PAID, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]), absent: +r[11] || 0, sent: String(r[12] || '') }); });
   list.forEach(x => { const q = R[x.code.toUpperCase()]; if (q) { x.route = q.t; x.ord = q.o; if (!x.name && q.name) x.name = q.name; if (!x.addr && q.addr) x.addr = q.addr; } });
   return { agent: { name: a.name, src: a.src, phone: a.phone }, ky, rows: list };
 }
@@ -122,6 +126,7 @@ const API = {
   undo(b) {
     const a = agentByPin_(b.pin);
     return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code);
+      if (String(x.r[12] || '').trim()) throw new Error('Mã đã gửi anh Sơn (' + x.r[12] + '), không hủy được — báo anh Sơn');
       s.getRange(x.i, 5, 1, 2).setValues([['', '']]);
       s.getRange(x.i, 7).setValue(String(x.r[6] ? x.r[6] + ' · ' : '') + 'Hủy thu ' + now_());
       return view_(a, b.ky); });
@@ -164,10 +169,35 @@ const API = {
   report(b) {
     const a = agentByPin_(b.pin), v = rows_(agentTab_(a.src)), d = {};
     v.forEach(r => { if (r[4] !== DONE) return; const t = tTxt_(r[5]), k = dayKey_(t); if (!k) return;
-      (d[k] = d[k] || { day: t.slice(0, 10), n: 0, sum: 0, items: [] }); d[k].n++; d[k].sum += +r[3] || 0; d[k].items.push([String(r[1]), String(r[2]), +r[3] || 0, t.slice(11), String(r[7] || ''), kyTxt_(r[0])]); });
+      (d[k] = d[k] || { day: t.slice(0, 10), n: 0, sum: 0, items: [] }); d[k].n++; d[k].sum += +r[3] || 0; d[k].items.push([String(r[1]), String(r[2]), +r[3] || 0, t.slice(11), String(r[7] || ''), kyTxt_(r[0]), String(r[12] || '')]); });
     return { days: Object.keys(d).sort().reverse().slice(0, Math.min(+b.limit || 62, 400)).map(k => { d[k].items.sort((x, y) => x[3] < y[3] ? -1 : 1); return d[k]; }) };
   },
+  // đại lý gửi các mã đã thu (chưa gửi) cho anh Sơn → tab "Lo gui"; lô tên "NGUỒN d.m.yy"
+  send(b) {
+    const a = agentByPin_(b.pin), want = new Set((b.codes || []).map(c => String(c).trim().toUpperCase()).filter(Boolean));
+    if (!want.size) throw new Error('Chưa chọn mã nào');
+    return locked_(() => { const s = agentTab_(a.src), v = rows_(s), lot = a.src + ' ' + lotDay_(), t = now_(), out = []; let skip = 0;
+      v.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (!want.has(c)) return; want.delete(c);
+        if (r[4] !== DONE || String(r[12] || '').trim() || !(+r[3] > 0)) { skip++; return; }
+        s.getRange(i + 2, 13).setValue(lot + ' ' + t.slice(11)); out.push([t, a.src, lot, c, +r[3], a.name, '']); });
+      if (out.length) { const ib = inboxTab_(); ib.getRange(ib.getLastRow() + 1, 1, out.length, 7).setValues(out); }
+      return { lot, n: out.length, sum: out.reduce((x, r) => x + r[4], 0), skip: skip + want.size }; });
+  },
   // ----- chủ -----
+  // lô đại lý gửi: chưa nhận + 20 lô nhận gần nhất
+  inbox(b) {
+    admin_(b); const s = inboxTab_(), n = s.getLastRow(), g = {};
+    if (n > 1) s.getRange(2, 1, n - 1, 7).getValues().forEach((r, i) => { if (!String(r[3]).trim()) return; const recv = tTxt_(r[6]), k = r[2] + '|' + (recv || 'new');
+      (g[k] = g[k] || { lot: String(r[2]), src: String(r[1]), agent: String(r[5]), at: tTxt_(r[0]), recv, rows: [] }).rows.push([String(r[3]).trim(), +r[4] || 0]); });
+    const L = Object.values(g), neu = L.filter(x => !x.recv), old = L.filter(x => x.recv).sort((x, y) => dayKey_(y.recv) + y.recv.slice(11) < dayKey_(x.recv) + x.recv.slice(11) ? -1 : 1).slice(0, 20);
+    return { lots: neu.concat(old) };
+  },
+  inboxAck(b) {
+    admin_(b); return locked_(() => { const s = inboxTab_(), n = s.getLastRow(), t = now_(); let k = 0;
+      if (n > 1) { const v = s.getRange(2, 1, n - 1, 7).getValues(); v.forEach((r, i) => { if (String(r[2]) === String(b.lot) && !String(r[6]).trim()) { s.getRange(i + 2, 7).setValue(t); k++; } }); }
+      return { n: k, at: t }; });
+  },
+
   adminTrack(b) {
     admin_(b); const s = posTab_(), n = s.getLastRow(), src = norm_(b.src), day = String(b.day || '').trim();
     if (n < 2) return { pts: [] };
