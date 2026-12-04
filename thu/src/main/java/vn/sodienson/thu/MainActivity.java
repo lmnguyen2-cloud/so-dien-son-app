@@ -213,6 +213,14 @@ public class MainActivity extends Activity {
     }
     @JavascriptInterface public void open(String url) { runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { toast("Không mở được bản đồ"); } }); }
     @JavascriptInterface public void toast(String t) { runOnUiThread(() -> Toast.makeText(MainActivity.this, t, Toast.LENGTH_SHORT).show()); }
+    /** mở app khác theo package (vd ViettelPay Pro com.bplus.bankplusbccs); trả "0" nếu máy chưa cài */
+    @JavascriptInterface public String openApp(String pkg) {
+      Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+      if (i == null) return "0";
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      runOnUiThread(() -> { try { startActivity(i); } catch (Exception e) { toast("Không mở được ứng dụng"); } });
+      return "1";
+    }
     @JavascriptInterface public void copy(String t) {
       ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
       cm.setPrimaryClip(ClipData.newPlainText("Thu Dien", t));

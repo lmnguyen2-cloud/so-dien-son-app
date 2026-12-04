@@ -47,6 +47,8 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 .routes{display:grid;gap:8px}.route{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;width:100%;font:inherit;color:inherit;text-align:left}
 .route b{font-size:17px}.route .bar2{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px;width:160px;max-width:40vw}.route .bar2 i{display:block;height:100%;background:var(--ok)}
 .near{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--panel);border:2px dashed var(--ok);border-radius:12px;padding:10px 12px}.near>b{color:var(--ok);white-space:nowrap}
+.btn.vtp{background:#fff;color:#c8102e;border:2px solid #c8102e;font-family:var(--sans)}
+#vtp-bar{background:var(--panel);border:2px solid #c8102e;border-radius:12px;padding:12px;margin:8px 0;display:grid;gap:8px}
 .house{background:var(--panel);border:2px solid var(--accent);border-radius:16px;padding:16px;display:grid;gap:10px}
 .house .ord{font:700 14px var(--sans);color:var(--accent)}.house .code{font:700 22px var(--mono);overflow-wrap:anywhere}.house .amt{font:700 34px var(--mono);font-variant-numeric:tabular-nums}
 .house .addr{font-size:17px}.btn.big{min-height:56px;font:700 18px var(--sans)}
@@ -70,6 +72,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
     <div class="top"><div><div class="muted">Kỳ <span id="ky"></span></div><h1 id="who" style="margin:0"></h1></div>
       <div class="row" style="flex:0 0 auto"><button class="icon" id="open-rep" aria-label="Báo cáo">📊</button><button class="icon" id="reload" aria-label="Tải lại">⟳</button><button class="icon" id="open-set" aria-label="Cài đặt">⚙</button></div></div>
     <div class="shift" id="shift"><div><b id="sh-t">Chưa vào ca</b><div class="muted" id="sh-s">Bắt đầu ca để chủ đại lý thấy vị trí trên đường đi thu.</div></div><button class="btn" id="sh-btn">Bắt đầu ca</button></div>
+    <div id="vtp-bar" hidden></div>
     <div class="rt-tabs"><button class="btn" id="m-route">🧭 Đi tuyến</button><button class="btn ghost" id="m-list">📋 Danh sách</button></div>
     <div id="v-route" hidden>
       <div id="rt-pick"><div class="routes" id="rt-list"></div></div>
@@ -108,6 +111,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
       <label>Ghi chú<input id="d-anote" autocomplete="off" placeholder="vd đi làm về mới có tiền"></label>
       <div class="row"><button class="btn" id="d-appt">Đặt nhắc hẹn</button><button class="btn bad" id="d-unappt" hidden>Bỏ hẹn</button></div></div></details>
   <canvas id="rc" width="384" height="600"></canvas>
+  <button class="btn vtp" id="d-vtp">💳 Chép mã &amp; mở ViettelPay Pro</button>
   <div class="row"><button class="btn ghost" id="d-print">In biên nhận</button><button class="btn ok" id="d-done">Báo đã thu</button></div>
   <button class="btn bad" id="d-undo" hidden>Hủy đã thu</button>
   <div id="d-msg"></div>
@@ -244,7 +248,7 @@ function openItem(code){const r=V.rows.find(x=>x.code===code);if(!r)return;CUR=r
   $('d-code').textContent=r.code;$('d-amt').textContent=dots(r.amount)+' đ';$('d-words').textContent=docSo(r.amount);
   $('d-name').value=r.name||'';drawReceipt(r,r.name);
   $('d-state').innerHTML=r.done?`<div class="msg okm">Đã thu lúc ${esc(r.at||'')}${r.q?' — chờ gửi lên máy chủ':''}</div>`:'';
-  $('d-done').hidden=r.done;$('d-undo').hidden=!r.done;$('d-print').textContent=r.done?'In lại biên nhận':'In biên nhận';
+  $('d-done').hidden=r.done;$('d-vtp').hidden=r.done;$('d-undo').hidden=!r.done;$('d-print').textContent=r.done?'In lại biên nhận':'In biên nhận';
   $('d-addr').value=r.addr||'';$('d-nav').disabled=!r.geo;$('d-loc').textContent=r.geo?'📍 Cập nhật vị trí nhà':'📍 Lưu vị trí nhà';
   $('d-apbox').hidden=r.done;$('d-apbox').open=!!r.appt;$('d-unappt').hidden=!r.appt;$('d-anote').value='';
   $('d-when').value=r.appt?r.appt.replace(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}:\d{2})$/,'$3-$2-$1T$4'):'';
@@ -254,6 +258,23 @@ $('d-name').oninput=()=>CUR&&drawReceipt(CUR,$('d-name').value.trim());
 $('list').onclick=e=>{const b=e.target.closest('.item');if(b)openItem(b.dataset.c)};
 $('d-print').onclick=async()=>{if(!CUR)return;const png=drawReceipt(CUR,$('d-name').value.trim());$('d-print').disabled=true;msg('d-msg','Đang in…','okm');
   const r0=CUR;autoGeo(r0,null).then(()=>{if(CUR===r0||CUR&&CUR.code===r0.code)openItem(r0.code)});try{await printPng(png,+ls.get('copies',1));msg('d-msg',CUR.done?'Đã in lại.':'Đã in. Thu tiền xong bấm "Báo đã thu".','okm')}catch(e){msg('d-msg',e.message)}finally{$('d-print').disabled=false}};
+/* ---------- ViettelPay Pro: chép mã + mở app, quay lại hỏi đã trả chưa ---------- */
+const VTP_PKG='com.bplus.bankplusbccs';let VTP=null;
+function vtpOpen(r,el){if(!r)return;try{HAS&&Native.copy?Native.copy(r.code):navigator.clipboard&&navigator.clipboard.writeText(r.code)}catch(e){}
+  if(!HAS||!Native.openApp){msg(el,`Đã chép mã ${r.code}. Mở ViettelPay Pro › Điện › dán mã.`,'okm');return}
+  if(Native.openApp(VTP_PKG)!=='1'){msg(el,`Đã chép mã ${r.code}, nhưng máy chưa cài ViettelPay Pro.`);try{Native.open('https://play.google.com/store/apps/details?id='+VTP_PKG)}catch(e){}return}
+  VTP={code:r.code,t:Date.now(),from:el};ls.set('vtp',VTP)}
+function vtpAsk(){const b=$('vtp-bar');if(!VTP||!V||Date.now()-VTP.t>60*60e3){b.hidden=true;return}const r=V.rows.find(x=>x.code===VTP.code);if(!r||r.done){VTP=null;ls.set('vtp',null);b.hidden=true;return}
+  b.hidden=false;b.innerHTML=`<div>Vừa mở ViettelPay Pro trả mã <b>${esc(r.code.slice(0,-5))}<span style="color:var(--accent)">${esc(r.code.slice(-5))}</span></b>${r.name?' · '+esc(r.name):''}<br>Số tiền cần khớp: <b>${dots(r.amount)} đ</b>. Đã trả xong chưa?</div>
+    <div class="row"><button class="btn ok" id="vtp-yes">✓ Đã trả — báo đã thu</button><button class="btn ghost" id="vtp-no">Chưa / lỗi</button></div><button class="btn ghost" id="vtp-again" style="min-height:40px">Chép lại mã &amp; mở lại ViettelPay Pro</button>`;
+  $('vtp-no').onclick=()=>{VTP=null;ls.set('vtp',null);b.hidden=true};
+  $('vtp-again').onclick=()=>vtpOpen(r,'main-msg');
+  $('vtp-yes').onclick=async()=>{b.hidden=true;VTP=null;ls.set('vtp',null);
+    if(MODE==='route'&&!$('v-route').hidden&&RT){RTJ=r.code;rtRender();await rtDone(r);msg('rt-msg',`Đã ghi: ${r.code.slice(-5)} trả qua ViettelPay Pro · ${dots(r.amount)}.`,'okm')}
+    else{openItem(r.code);$('d-done').click()}}}
+VTP=ls.get('vtp',null);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(vtpAsk,300)});
+$('d-vtp').onclick=()=>vtpOpen(CUR,'d-msg');
 $('d-done').onclick=async()=>{if(!CUR)return;const r=CUR,name=$('d-name').value.trim(),at=stamp(new Date());$('d-done').disabled=true;
   let m='Đã báo thu xong.';
   const g=recentLoc();
@@ -422,6 +443,7 @@ function rtRender(){if(!V)return;const L=rtList();if(RT&&!L.find(x=>x.t===RT))RT
     ${r.name?`<div style="font-size:18px;font-weight:700">${esc(r.name)}</div>`:''}${r.addr?`<div class="addr">📍 ${esc(r.addr)}</div>`:''}
     <div class="amt">${dots(r.amount)} đ</div>
     <div class="row"><button class="btn ghost" id="rt-nav"${r.geo?'':' disabled'}>Chỉ đường</button><button class="btn ghost" id="rt-print">In biên nhận</button></div>
+    <button class="btn vtp" id="rt-vtp">💳 Chép mã &amp; mở ViettelPay Pro</button>
     <button class="btn ok big" id="rt-done">✓ Đã thu — sang nhà kế</button>
     <div class="row"><button class="btn bad" id="rt-absent">Vắng nhà</button><button class="btn ghost" id="rt-appt">⏰ Hẹn lần sau</button></div>
     <div id="rt-apbox" hidden style="display:grid;gap:8px"><div class="chips2"><button data-h="1">+1 giờ</button><button data-t="17">17h</button><button data-t="19">19h tối</button><button data-d="1">Sáng mai</button><button data-d="2">Ngày mốt</button></div>
@@ -431,6 +453,7 @@ function rtRender(){if(!V)return;const L=rtList();if(RT&&!L.find(x=>x.t===RT))RT
   $('rt-nav').onclick=()=>{const u='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(r.geo);if(HAS&&Native.open)Native.open(u);else window.open(u,'_blank')};
   $('rt-print').onclick=async()=>{const png=drawReceipt(r,r.name);msg('rt-msg','Đang in…','okm');const ag=geoOf(r)?null:autoGeo(r,null);try{await printPng(png,+ls.get('copies',1));msg('rt-msg','Đã in. Nhận tiền xong bấm "Đã thu".','okm');if(ag)autoGeo(r,'rt-msg')}catch(e){msg('rt-msg',e.message)}};
   $('rt-done').onclick=()=>rtDone(r);
+  $('rt-vtp').onclick=()=>vtpOpen(r,'rt-msg');
   $('rt-absent').onclick=()=>rtAbsent(r);
   $('rt-appt').onclick=()=>{$('rt-apbox').hidden=!$('rt-apbox').hidden};
   $('rt-apbox').querySelector('.chips2').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=new Date();
@@ -460,7 +483,7 @@ async function rtAppt(r,when){RTJ=null;try{V=await call('setAppt',{pin:PIN,ky:V.
 $('rt-list').onclick=e=>{const b=e.target.closest('.route');if(!b)return;RT=b.dataset.t;RTJ=null;msg('rt-msg','');ls.set('rtCur',RT);rtRender();nearStart()};
 $('rt-near').onclick=e=>{const b=e.target.closest('.near');if(!b)return;RT=b.dataset.t;ls.set('rtCur',RT);RTJ=b.dataset.c;msg('rt-msg','');rtRender();window.scrollTo({top:0,behavior:'smooth'})};
 $('rt-back').onclick=()=>{RT=null;RTJ=null;ls.set('rtCur',null);rtRender()};
-const _render=render;render=function(){_render();if(MODE==='route'&&!$('v-route').hidden)rtRender()};
+const _render=render;render=function(){_render();try{vtpAsk()}catch(e){}if(MODE==='route'&&!$('v-route').hidden)rtRender()};
 
 if(PIN&&V){$('v-login').hidden=true;$('v-main').hidden=false;modeUI();render();shiftUI();reload(true);if(HAS&&Native.takeCode){const c=Native.takeCode();if(c)setTimeout(()=>window.__openCode(c),300)}}
 </script>

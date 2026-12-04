@@ -10,13 +10,13 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
     call({a:'agentsSet',key:G.MA_QUAN_LY,agents:[{name:'Huy Phạm',src:'HUY',phone:'0909 123 456',pin:'1111'}]});
     call({a:'push',key:G.MA_QUAN_LY,src:'HUY',ky:'12/2026',rows:[['PB20050001234',452300],['PB20050005678',1005000],['PB20050009999',215000]]});
     window.__srv=call;window.__key=G.MA_QUAN_LY;window.__offline=false;window.__printed=[];
-    window.Native={isApp:()=>true,toast(){},copy(){},
+    window.Native={isApp:()=>true,toast(){},
       http(id,url){setTimeout(()=>{if(window.__offline){window.__httpDone(id,'0','');return}const q=decodeURIComponent(url.split('?q=')[1]);window.__httpDone(id,'200',JSON.stringify(call(JSON.parse(q))))},30)},
       printers(){setTimeout(()=>window.__printers(JSON.stringify([{name:'MTP-II',addr:'66:22:AA:BB:CC:01'},{name:'Tai nghe',addr:'11:22:33:44:55:66'}]),''),20)},
       print(addr,png,c){window.__printed.push({addr,len:png.length,c});setTimeout(()=>window.__printDone('1',''),30)},
       locate(){setTimeout(()=>window.__loc('10.2251','103.9601','8',''),20)},_al:{},_tr:{on:false,buf:0,last:'',sent:0},
       trackStart(u,p){window.Native._tr={on:true,buf:0,last:'10.22,103.96,9,'+Date.now(),sent:0};window.__trackArgs=[u,p];setTimeout(()=>window.__track('1',''),10)},trackStop(){window.Native._tr.on=false;setTimeout(()=>window.__track('0',''),10)},
-      trackInfo(){return JSON.stringify(window.Native._tr)},schedule(id,w,t,x){window.Native._al[id]={w,t,x}},unschedule(id){delete window.Native._al[id]},alarms(){return JSON.stringify(window.Native._al)},open(u){window.__opened=u},saveFile(n,b,m,sh){window.__saved={n,b,m,sh}},takeCode(){return ''}};})();` });
+      trackInfo(){return JSON.stringify(window.Native._tr)},schedule(id,w,t,x){window.Native._al[id]={w,t,x}},unschedule(id){delete window.Native._al[id]},alarms(){return JSON.stringify(window.Native._al)},open(u){window.__opened=u},openApp(pk){window.__app=pk;return window.__noVtp?'0':'1'},copy(t){window.__copied=t},saveFile(n,b,m,sh){window.__saved={n,b,m,sh}},takeCode(){return ''}};})();` });
   const tmp = path.join(require('os').tmpdir(), 'thu-test.html'); fs.writeFileSync(tmp, html.replace('__THU_URL__', 'https://x/exec')); await p.goto('file://' + tmp); console.log('init errs', errs, await p.evaluate(() => typeof window.Native));
   const T = s => p.$eval(s, e => e.innerText.replace(/\n+/g, ' | '));
   await p.fill('#pin', '9'); await p.click('#go'); await p.waitForTimeout(100); console.log('sai PIN:', await T('#login-msg'));
@@ -74,12 +74,20 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
   await p.click('#rt-near .near');await p.waitForTimeout(50);console.log('nhảy →',await T('#rt-name'),await T('#rt-card .ord'));
   await p.click('#rt-done');await p.waitForTimeout(150);console.log('thu nhà gần →',await T('#rt-name'),'|',await p.$eval('#rt-near',e=>e.hidden?'(ẩn)':e.innerText));
   await p.click('#rt-back');await p.click('.route[data-t="Tuyến 1"]');await p.waitForTimeout(150);console.log('quay lại tuyến 1:',await p.$eval('.house .ord',e=>e.innerText),await p.$eval('.house .code',e=>e.innerText));
+  await p.click('#rt-vtp');console.log('vtp:',JSON.stringify(await p.evaluate(()=>[window.__copied,window.__app])));
+  await p.evaluate(()=>{Object.defineProperty(document,'hidden',{value:false,configurable:true});document.dispatchEvent(new Event('visibilitychange'))});await p.waitForTimeout(400);console.log('quay lại:',await T('#vtp-bar'));
+  await p.click('#vtp-no');console.log('chưa trả → bar',await p.$eval('#vtp-bar',e=>e.hidden));
+  await p.evaluate(()=>window.__noVtp=true);await p.click('#rt-vtp');console.log('chưa cài:',await T('#rt-msg'),await p.evaluate(()=>window.__opened));await p.evaluate(()=>window.__noVtp=false);
   await p.click('#rt-absent');await p.waitForTimeout(150);console.log('vắng →',await T('#rt-card .code'),'|',await T('#rt-msg'));
   await p.click('#rt-appt');await p.click('#rt-apbox button[data-d="1"]');await p.waitForTimeout(150);console.log('hẹn →',await T('#rt-card .ord'),await T('#rt-card .code'),'|',await T('#rt-msg'),'| alarms',JSON.stringify(await p.evaluate(()=>Object.keys(window.Native._al))));
   await p.click('#rt-done');await p.waitForTimeout(150);console.log('vòng 2 thu xong →',await T('#rt-card'));
   console.log('server:',JSON.stringify(await p.evaluate(()=>window.__srv({a:'login',pin:'1111'}).rows.filter(r=>r.route).map(r=>[r.code.slice(-2),r.done,r.absent||0,r.appt?1:0]))));
   if(process.env.SHOT3){await p.click('#rt-back');await p.click('.route[data-t="Tuyến 2"]');await p.waitForTimeout(30);await p.screenshot({path:process.env.SHOT3})}
   await p.click('#m-list');
+  await p.click('#m-list');await p.click('#flt button[data-f=all]').catch(()=>{});await p.evaluate(()=>{const K=window.__key;window.__srv({a:'push',key:K,src:'HUY',ky:'12/2026',rows:[['PB20050000077',77000]]})});await p.click('#reload');await p.waitForTimeout(200);
+  await p.click('.item[data-c="PB20050000077"]');await p.click('#d-vtp');await p.click('#sh-item [data-close]');
+  await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await p.waitForTimeout(400);console.log('ds quay lại:',await T('#vtp-bar'));
+  await p.click('#vtp-yes');await p.waitForTimeout(200);console.log('ds đã trả:',JSON.stringify(await p.evaluate(()=>window.__srv({a:'login',pin:'1111'}).rows.find(r=>r.code.endsWith('077')).done)),'| bar',await p.$eval('#vtp-bar',e=>e.hidden));
   console.log('docSo:', JSON.stringify(await p.evaluate(() => [docSo(452300), docSo(1005000), docSo(215000), docSo(21), docSo(1000015)])));
   console.log('errs', errs); await b.close();
 })();
