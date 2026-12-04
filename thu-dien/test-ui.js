@@ -67,7 +67,13 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
     window.__srv({a:'setRoutes',key:K,src:'HUY',rows:[['PB20050000012','Tuyến 1',1,'Chị Hai','Ấp 1'],['PB20050000011','Tuyến 1',2,'Anh Ba','Ấp 2'],['PB20050000013','Tuyến 1',3,'',''],['PB20050000014','Tuyến 2',1,'','Ấp 9']]})});
   await p.click('#reload');await p.waitForTimeout(200);await p.click('#m-route');await p.waitForTimeout(50);console.log('tuyến:',await T('#rt-list'));
   await p.click('.route[data-t="Tuyến 1"]');await p.waitForTimeout(30);console.log('nhà 1:',await T('#rt-card'));
+  await p.click('#rt-print');await p.waitForTimeout(250);console.log('in→vị trí:',await T('#rt-msg'),'| server geo 12:',await p.evaluate(()=>window.__srv({a:'login',pin:'1111'}).rows.find(r=>r.code.endsWith('012')).geo));
+  await p.evaluate(()=>{const v=window.__srv({a:'login',pin:'1111'});window.__srv({a:'setLoc',pin:'1111',ky:v.ky,code:'PB20050000014',lat:10.2252,lng:103.9602})});
   await p.click('#rt-done');await p.waitForTimeout(150);console.log('sau thu:',await T('#rt-prog'),'|',await T('#rt-card .ord'),await T('#rt-card .code'));
+  await p.click('#reload');await p.waitForTimeout(200);await p.evaluate(()=>nearTick());await p.waitForTimeout(150);console.log('gần:',await T('#rt-near'));
+  await p.click('#rt-near .near');await p.waitForTimeout(50);console.log('nhảy →',await T('#rt-name'),await T('#rt-card .ord'));
+  await p.click('#rt-done');await p.waitForTimeout(150);console.log('thu nhà gần →',await T('#rt-name'),'|',await p.$eval('#rt-near',e=>e.hidden?'(ẩn)':e.innerText));
+  await p.click('#rt-back');await p.click('.route[data-t="Tuyến 1"]');await p.waitForTimeout(150);console.log('quay lại tuyến 1:',await p.$eval('.house .ord',e=>e.innerText),await p.$eval('.house .code',e=>e.innerText));
   await p.click('#rt-absent');await p.waitForTimeout(150);console.log('vắng →',await T('#rt-card .code'),'|',await T('#rt-msg'));
   await p.click('#rt-appt');await p.click('#rt-apbox button[data-d="1"]');await p.waitForTimeout(150);console.log('hẹn →',await T('#rt-card .ord'),await T('#rt-card .code'),'|',await T('#rt-msg'),'| alarms',JSON.stringify(await p.evaluate(()=>Object.keys(window.Native._al))));
   await p.click('#rt-done');await p.waitForTimeout(150);console.log('vòng 2 thu xong →',await T('#rt-card'));
