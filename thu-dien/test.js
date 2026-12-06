@@ -78,4 +78,6 @@ r = call({ a: 'inboxAck', key: KEY, lot: LOT }); eq(r.n, 2, 'ack'); r = call({ a
 r = call({ a: 'vtp', pin: '3333', ky: '02/2027', code: 'PB11070000101' }); eq([r.rows.find(x => x.code === 'PB11070000101').done, !!r.rows.find(x => x.code === 'PB11070000101').vtp], [true, true], 'vtp on done');
 r = call({ a: 'vtp', pin: '3333', ky: '02/2027', code: 'PB11070000103' }); eq([r.rows.find(x => x.code === 'PB11070000103').done, !!r.rows.find(x => x.code === 'PB11070000103').vtp], [true, true], 'vtp marks done');
 r = call({ a: 'report', pin: '3333' }); eq(r.days[0].items.filter(x => x[7]).length, 2, 'report vtp');
+r = call({ a: 'mirrorRoutes', key: KEY }); eq(typeof r.mirrored.KHA, 'number', 'mirror');
+{ const sh = env.books[Object.keys(env.books).find(k => env.books[k].getName() === 'Thu tại nhà')].getSheetByName('KHA'); const rw = sh.d.find(x => x[1] === 'PB11070000002'); eq([rw[14], rw[15], sh.d[0][14], sh.d[1].length >= 14], ['Tuyến 5', 1, 'Tuyến', true], 'mirror cols'); }
 console.log(ok ? 'TẤT CẢ OK' : 'CÓ LỖI'); process.exit(ok ? 0 : 1);

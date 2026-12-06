@@ -7,7 +7,7 @@
 const MA_QUAN_LY = 'doi-ma-quan-ly';
 const P = PropertiesService.getScriptProperties();
 const TZ = 'Asia/Ho_Chi_Minh';
-const HEAD = ['Kỳ', 'Mã KH', 'Tên KH', 'Số tiền', 'Trạng thái', 'Giờ thu', 'Ghi chú', 'Địa chỉ', 'Tọa độ nhà', 'Hẹn', 'Nơi thu', 'Vắng', 'Gửi sổ', 'Trả VTP'];
+const HEAD = ['Kỳ', 'Mã KH', 'Tên KH', 'Số tiền', 'Trạng thái', 'Giờ thu', 'Ghi chú', 'Địa chỉ', 'Tọa độ nhà', 'Hẹn', 'Nơi thu', 'Vắng', 'Gửi sổ', 'Trả VTP', 'Tuyến', 'Thứ tự'];
 const DONE = 'Đã thu';
 const PAID = 'Đã TT (sổ)';   // sổ tổng tháng đã tính % (cột D + E) → cước về 0, app đại lý ẩn mã
 
@@ -79,6 +79,13 @@ function inboxTab_() { const b = book_(); let s = b.getSheetByName('Lo gui'); if
 function lotDay_() { const m = Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy').split('/'); return +m[0] + '.' + +m[1] + '.' + m[2].slice(2); }
 function routes_(src) { const s = routeTab_(), n = s.getLastRow(), m = {}; if (n < 2) return m;
   s.getRange(2, 1, n - 1, 6).getValues().forEach(r => { if (src && norm_(r[0]) !== src) return; const c = String(r[3]).trim().toUpperCase(); if (c) m[c] = { t: String(r[1]).trim(), o: +r[2] || 0, name: String(r[4]).trim(), addr: String(r[5]).trim() }; }); return m; }
+// chép Tuyến + Thứ tự từ tab Tuyen sang tab cước của đại lý (cột O, P) để anh xem ngay trên tab đó
+function mirror_(src) {
+  const s = agentTab_(src), n = s.getLastRow(); if (n < 2) return 0; const R = routes_(src), c0 = HEAD.indexOf('Tuyến') + 1;
+  const codes = s.getRange(2, 2, n - 1, 1).getValues(); let k = 0;
+  const out = codes.map(r => { const q = R[String(r[0]).trim().toUpperCase()]; if (q) k++; return q ? [q.t, q.o || ''] : ['', '']; });
+  s.getRange(2, c0, n - 1, 2).setValues(out); return k;
+}
 function view_(a, ky) {
   const s = agentTab_(a.src), v = rows_(s); ky = ky || curKy_(v);
   const list = [], R = routes_(a.src);
@@ -193,6 +200,7 @@ const API = {
       return { lot, n: out.length, sum: out.reduce((x, r) => x + r[4], 0), skip: skip + want.size }; });
   },
   // ----- chủ -----
+  mirrorRoutes(b) { admin_(b); return locked_(() => { const o = {}; agents_().forEach(a => o[a.src] = mirror_(a.src)); return { mirrored: o }; }); },
   // lô đại lý gửi: chưa nhận + 20 lô nhận gần nhất
   inbox(b) {
     admin_(b); const s = inboxTab_(), n = s.getLastRow(), g = {};
@@ -219,7 +227,7 @@ const API = {
     return locked_(() => { const s = routeTab_(), n = s.getLastRow(), keep = n > 1 ? s.getRange(2, 1, n - 1, 6).getValues().filter(r => String(r[3]).trim() && (norm_(r[0]) !== src || b.append)) : [];
       const add = (b.rows || []).filter(r => r && String(r[0]).trim()).map(r => [src, String(r[1] || '').trim() || 'Chưa xếp tuyến', +r[2] || 0, String(r[0]).trim().toUpperCase(), String(r[3] || '').trim(), String(r[4] || '').trim()]);
       const nw = new Set(add.map(r => r[3])), all = keep.filter(r => !(norm_(r[0]) === src && nw.has(String(r[3]).trim().toUpperCase()))).concat(add); if (n > 1) s.getRange(2, 1, n - 1, 6).clearContent(); if (all.length) s.getRange(2, 1, all.length, 6).setValues(all);
-      const t = {}; add.forEach(r => t[r[1]] = (t[r[1]] || 0) + 1); return { src, n: add.length, routes: t }; });
+      const t = {}; add.forEach(r => t[r[1]] = (t[r[1]] || 0) + 1); mirror_(src); return { src, n: add.length, routes: t }; });
   },
   // đặt link sổ tổng tháng để đối chiếu (rỗng = tắt)
   setSo(b) { admin_(b); P.setProperty('so', String(b.link || '').trim()); P.deleteProperty('syncAt'); return Object.assign({ so: P.getProperty('so') }, locked_(() => sync_(true))); },
@@ -257,8 +265,9 @@ const API = {
         const nm = String(x[2] == null ? '' : x[2]).trim(), ad = String(x[3] == null ? '' : x[3]).trim();
         const e = at[c]; if (e) { if (nm && !String(e.r[2]).trim()) s.getRange(e.i, 3).setValue(nm); if (ad && !String(e.r[7]).trim()) s.getRange(e.i, 8).setValue(ad);
           if (e.r[4] === DONE || e.r[4] === PAID) { keep++; return; } if (+e.r[3] !== amt) { s.getRange(e.i, 4).setValue(amt); upd++; } return; }
-        const rr = RR[c] || {}; at[c] = 1; add.push([ky, c, names[c] || nm || rr.name || '', amt, '', '', '', addrs[c] || ad || rr.addr || '', geos[c] || '', '', '', '']); });
+        const rr = RR[c] || {}; at[c] = 1; add.push([ky, c, names[c] || nm || rr.name || '', amt, '', '', '', addrs[c] || ad || rr.addr || '', geos[c] || '', '', '', ''].concat(Array(HEAD.length - 12).fill(''))); });
       if (add.length) s.getRange(s.getLastRow() + 1, 1, add.length, HEAD.length).setValues(add);
+      mirror_(src);
       return { src, ky, added: add.length, updated: upd, keptDone: keep };
     });
   }
