@@ -69,7 +69,8 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
   await p.evaluate(()=>{const K=window.__key;window.__srv({a:'push',key:K,src:'HUY',ky:'12/2026',rows:[['PB20050000011',100000],['PB20050000012',200000],['PB20050000013',300000],['PB20050000014',400000]]});
     window.__srv({a:'setRoutes',key:K,src:'HUY',rows:[['PB20050000012','Tuyến 1',1,'Chị Hai','Ấp 1'],['PB20050000011','Tuyến 1',2,'Anh Ba','Ấp 2'],['PB20050000013','Tuyến 1',3,'',''],['PB20050000014','Tuyến 2',1,'','Ấp 9']]})});
   await p.click('#reload');await p.waitForTimeout(200);await p.click('#m-route');await p.waitForTimeout(50);console.log('tuyến:',await T('#rt-list'));
-  await p.click('.route[data-t="Tuyến 1"]');await p.waitForTimeout(30);console.log('nhà 1:',await T('#rt-card'));
+  await p.click('.route[data-t="Tuyến 1"]');await p.waitForTimeout(30);console.log('ds tuyến 1:',await T('#rt-card'));
+  await p.click('#rt-card [data-rc="PB20050000011"]');await p.waitForTimeout(30);console.log('bấm nhà 2:',await T('#rt-card .ord'),await T('#rt-card .code'));await p.click('#rt-tolist');await p.click('#rt-start');await p.waitForTimeout(30);console.log('nhà 1:',await T('#rt-card'));
   await p.click('#rt-rev');await p.waitForTimeout(30);console.log('ngược:',await T('#rt-name'),await T('#rt-card .ord'),await T('#rt-card .code'),'|',await T('#rt-rev'));await p.click('#rt-rev');await p.waitForTimeout(30);console.log('xuôi:',await T('#rt-card .ord'),await T('#rt-card .code'));
   await p.click('#rt-print');await p.waitForTimeout(250);console.log('in→vị trí:',await T('#rt-msg'),'| server geo 12:',await p.evaluate(()=>window.__srv({a:'login',pin:'1111'}).rows.find(r=>r.code.endsWith('012')).geo));
   await p.evaluate(()=>{const v=window.__srv({a:'login',pin:'1111'});window.__srv({a:'setLoc',pin:'1111',ky:v.ky,code:'PB20050000014',lat:10.2252,lng:103.9602})});
@@ -77,7 +78,7 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
   await p.click('#reload');await p.waitForTimeout(200);await p.evaluate(()=>nearTick());await p.waitForTimeout(150);console.log('gần:',await T('#rt-near'));
   await p.click('#rt-near .near');await p.waitForTimeout(50);console.log('nhảy →',await T('#rt-name'),await T('#rt-card .ord'));
   await p.click('#rt-done');await p.waitForTimeout(150);console.log('thu nhà gần →',await T('#rt-name'),'|',await p.$eval('#rt-near',e=>e.hidden?'(ẩn)':e.innerText));
-  await p.click('#rt-back');await p.click('.route[data-t="Tuyến 1"]');await p.waitForTimeout(150);console.log('quay lại tuyến 1:',await p.$eval('.house .ord',e=>e.innerText),await p.$eval('.house .code',e=>e.innerText));
+  await p.click('#rt-back');await p.click('.route[data-t="Tuyến 1"]');await p.waitForTimeout(150);await p.click('#rt-start');await p.waitForTimeout(30);console.log('quay lại tuyến 1:',await p.$eval('.house .ord',e=>e.innerText),await p.$eval('.house .code',e=>e.innerText));
   await p.click('#rt-vtp');console.log('vtp:',JSON.stringify(await p.evaluate(()=>[window.__copied,window.__app])));
   await p.evaluate(()=>{Object.defineProperty(document,'hidden',{value:false,configurable:true});document.dispatchEvent(new Event('visibilitychange'))});await p.waitForTimeout(400);console.log('quay lại:',await T('#vtp-bar'));
   await p.click('#vtp-no');console.log('chưa trả → bar',await p.$eval('#vtp-bar',e=>e.hidden));

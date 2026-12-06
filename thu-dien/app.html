@@ -50,7 +50,8 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 .btn.vtp{background:#fff;color:#c8102e;border:2px solid #c8102e;font-family:var(--sans)}
 #vtp-bar{background:var(--panel);border:2px solid #c8102e;border-radius:12px;padding:12px;display:grid;gap:8px;position:fixed;left:12px;right:12px;bottom:12px;z-index:999;box-shadow:0 8px 30px rgba(0,0,0,.3);max-width:560px;margin:0 auto}
 .pill.vt{background:#fde8eb;color:#c8102e}.vtb{border:1px solid #c8102e;background:#fff;color:#c8102e;border-radius:8px;padding:4px 8px;font-size:15px;cursor:pointer}
-.rt-h{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);padding:8px 2px 6px;margin-top:6px;border-bottom:2px solid var(--accent);font-size:14px}.rt-go{border:1px solid var(--accent);background:var(--panel);color:var(--accent);border-radius:999px;padding:4px 10px;font:600 13px var(--sans);cursor:pointer}
+.item.nx{border:2px solid var(--accent)}.stt{display:inline-block;min-width:26px;font:700 12px var(--sans);color:var(--muted);}
+.rt-h{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);padding:8px 2px 6px;margin-top:6px;border-bottom:2px solid var(--accent);font-size:14px}.rt-go{border:1px solid var(--accent);background:var(--panel);color:var(--accent);border-radius:999px;padding:4px 10px;font:600 13px var(--sans);cursor:pointer}
 .house{background:var(--panel);border:2px solid var(--accent);border-radius:16px;padding:16px;display:grid;gap:10px}
 .house .ord{font:700 14px var(--sans);color:var(--accent)}.house .code{font:700 22px var(--mono);overflow-wrap:anywhere}.house .amt{font:700 34px var(--mono);font-variant-numeric:tabular-nums}
 .house .addr{font-size:17px}.btn.big{min-height:56px;font:700 18px var(--sans)}
@@ -264,7 +265,7 @@ function openItem(code){const r=V.rows.find(x=>x.code===code);if(!r)return;CUR=r
   if(r.appt&&!r.done)$('d-state').innerHTML+=`<div class="msg ${apMs(r.appt)<Date.now()?'err':'okm'}">⏰ Khách hẹn ${esc(r.appt)}</div>`;
   armUndo=0;msg('d-msg','');$('sh-item').hidden=false}
 $('d-name').oninput=()=>CUR&&drawReceipt(CUR,$('d-name').value.trim());
-$('list').onclick=e=>{const g=e.target.closest('.rt-go');if(g){RT=g.dataset.t;RTJ=null;ls.set('rtCur',RT);MODE='route';ls.set('mode',MODE);modeUI();window.scrollTo({top:0});return}const b=e.target.closest('.item');if(b)openItem(b.dataset.c)};
+$('list').onclick=e=>{const g=e.target.closest('.rt-go');if(g){RT=g.dataset.t;RTJ=null;RTV='list';ls.set('rtCur',RT);MODE='route';ls.set('mode',MODE);modeUI();window.scrollTo({top:0});return}const b=e.target.closest('.item');if(b)openItem(b.dataset.c)};
 $('d-print').onclick=async()=>{if(!CUR)return;const png=drawReceipt(CUR,$('d-name').value.trim());$('d-print').disabled=true;msg('d-msg','Đang in…','okm');
   const r0=CUR;autoGeo(r0,null).then(()=>{if(CUR===r0||CUR&&CUR.code===r0.code)openItem(r0.code)});try{await printPng(png,+ls.get('copies',1));msg('d-msg',CUR.done?'Đã in lại.':'Đã in. Thu tiền xong bấm "Báo đã thu".','okm')}catch(e){msg('d-msg',e.message)}finally{$('d-print').disabled=false}};
 /* ---------- ViettelPay Pro: chép mã + mở app, quay lại hỏi đã trả chưa ---------- */
@@ -292,7 +293,7 @@ function vtpAsk(){const b=$('vtp-bar');if(!VTP||!V||Date.now()-VTP.t>60*60e3){b.
     let m=`Đã ghi: ${r.code.slice(-5)} trả qua ViettelPay Pro · ${dots(r.amount)}.`;
     try{const v=await call('vtp',{pin:PIN,ky,code:r.code});if(v.ky===V.ky){V=v;ls.set('view',V)}if(!wasDone&&HAS&&Native.unschedule)Native.unschedule(r.code)}
     catch(e){if(!wasDone&&/kết nối|mạng|lỗi \d/i.test(e.message)){Q.push({a:'done',ky,code:r.code,name:r.name,at:stamp(new Date())});ls.set('queue',Q);m+=' (mất mạng — đã lưu báo thu, ghi VTP sau)'}else{msg(inRoute?'rt-msg':'main-msg',e.message);return}}
-    render();if(inRoute){RTJ=null;rtRender();msg('rt-msg',m,'okm')}else{msg('main-msg',m,'okm');if($('sh-item')&&!$('sh-item').hidden&&CUR&&CUR.code===r.code)openItem(r.code)}
+    render();if(inRoute){RTJ=null;if(!wasDone)RTV='card';rtRender();msg('rt-msg',m,'okm')}else{msg('main-msg',m,'okm');if($('sh-item')&&!$('sh-item').hidden&&CUR&&CUR.code===r.code)openItem(r.code)}
     if(REP&&!$('sh-rep').hidden){try{REP=await call('report',{pin:PIN,limit:400});repRender()}catch(e){}}}}
 $('r-list').addEventListener('click',e=>{const b=e.target.closest('.vtb');if(!b)return;e.preventDefault();vtpOpen({code:b.dataset.c,ky:b.dataset.k,name:b.dataset.n,amt:+b.dataset.a},'r-msg')});
 VTP=ls.get('vtp',null);
@@ -456,7 +457,7 @@ function rtRows(t){const d=rtRev(t)?-1:1;return V.rows.filter(r=>(r.route||'Chư
 $('rt-rev').onclick=()=>{if(!RT)return;const m=ls.get('rtRev',{})||{};m[RT]=!m[RT];ls.set('rtRev',m);RTJ=null;rtRender();msg('rt-msg',m[RT]?'Đã đổi: đi từ cuối tuyến về đầu tuyến.':'Đã đổi: đi từ đầu tuyến như sổ.','okm')};
 function rtList(){const m={};V.rows.forEach(r=>{const t=r.route||'Chưa xếp tuyến';(m[t]=m[t]||{t,n:0,d:0,left:0,sum:0}).n++;if(r.done||r.skip)m[t].d++;else{m[t].left++;m[t].sum+=r.amount}});
   return Object.values(m).sort((a,b)=>a.t==='Chưa xếp tuyến'?1:b.t==='Chưa xếp tuyến'?-1:a.t.localeCompare(b.t,'vi',{numeric:true}))}
-let RTJ=null;
+let RTJ=null,RTV='list',RTJN=false;
 function rtNext(t){const rows=rtRows(t),{s}=rtState(t),now=Date.now();if(RTJ){const j=rows.find(r=>r.code===RTJ&&!r.done);if(j)return{r:j,round:'near'};RTJ=null}
   const due=r=>!r.done&&!r.skip&&!(r.appt&&apMs(r.appt)>now);
   let c=rows.find(r=>due(r)&&!s.skip.includes(r.code));if(c)return{r:c,round:1};
@@ -467,12 +468,21 @@ function rtRender(){if(!V)return;const L=rtList();if(RT&&!L.find(x=>x.t===RT))RT
   if(!RT){$('rt-list').innerHTML=L.length?L.map(x=>`<button class="route" data-t="${esc(x.t)}"><div><b>${esc(x.t)}</b><div class="muted">Còn ${x.left}/${x.n} nhà · ${dots(x.sum)}</div><div class="bar2"><i style="width:${x.n?Math.round(x.d/x.n*100):0}%"></i></div></div><div style="font-size:22px">›</div></button>`).join(''):'<p class="muted">Chưa có nhà nào kỳ này.</p>';return}
   const rows=rtRows(RT),done=rows.filter(r=>r.done),nx=rtNext(RT),{s}=rtState(RT);
   $('rt-name').textContent=RT+(rtRev(RT)?' ⇅':'');$('rt-rev').textContent=rtRev(RT)?'⇅ Đi xuôi':'⇅ Đi ngược';$('rt-prog').textContent=`Đã thu ${done.length}/${rows.length} nhà · ${dots(done.reduce((t,r)=>t+r.amount,0))}`;
+  if(RTV==='list'){nearUI(nx&&nx.r);const left=rows.filter(r=>!r.done&&!r.skip);
+    $('rt-card').innerHTML=`<button class="btn ok big" id="rt-start"${nx?'':' disabled'}>${nx?`▶ ${done.length?'Tiếp':'Bắt đầu'}: nhà ${esc(nx.r.code.slice(-5))}${nx.r.name?' · '+esc(nx.r.name):''}`:'Đã đi hết tuyến 🎉'}</button>
+      <div class="muted" style="margin:4px 2px">Còn ${left.length} nhà · ${dots(left.reduce((t,r)=>t+r.amount,0))} — bấm vào nhà để xem chi tiết</div>
+      <div class="list">${rows.map(r=>{const st=r.done?'<span class="pill ok">đã thu</span>':r.skip?'<span class="pill late">không thu</span>':r.appt?`<span class="pill ap">⏰ ${esc(r.appt.slice(11))}</span>`:s.skip.includes(r.code)?'<span class="pill late">vắng</span>':'';
+        return `<button class="item${r.done||r.skip?' done':''}${nx&&nx.r===r?' nx':''}" data-rc="${esc(r.code)}"><div><div class="c">${r.ord?`<span class="stt">${r.ord}</span> `:''}${esc(r.code.slice(0,-5))}<b>${esc(r.code.slice(-5))}</b>${r.geo?' <span class="pill geo">📍</span>':''}</div><div class="n">${r.name?esc(r.name):'&nbsp;'}${r.addr?' · '+esc(r.addr):''} ${st}</div></div><div class="a">${dots(r.amount)}</div></button>`}).join('')}</div>`;
+    $('rt-start').onclick=()=>{RTV='card';RTJ=null;rtRender();window.scrollTo({top:0})};
+    $('rt-card').querySelector('.list').onclick=e=>{const b=e.target.closest('[data-rc]');if(!b)return;const r=rows.find(x=>x.code===b.dataset.rc);if(!r)return;
+      if(r.done||r.skip){openItem(r.code);return}RTJ=r.code;RTJN=false;RTV='card';rtRender();window.scrollTo({top:0})};
+    return}
   if(!nx){nearUI(null);const ap=rows.filter(r=>!r.done&&!r.skip&&r.appt),sk=rows.filter(r=>!r.done&&!r.skip&&!r.appt),ks=rows.filter(r=>r.skip);
-    $('rt-card').innerHTML=`<div class="house" style="border-color:var(--ok)"><b style="font-size:20px">Xong tuyến ${esc(RT)} 🎉</b><div>Thu ${done.length} nhà · <b>${dots(done.reduce((t,r)=>t+r.amount,0))}</b></div>${ap.length?`<div>⏰ Hẹn: ${ap.map(r=>`${esc(r.code.slice(-5))} ${esc(r.name||'')} (${esc(r.appt.slice(11))} ${esc(r.appt.slice(0,5))})`).join(', ')}</div>`:''}${sk.length?`<div>Còn chưa thu: ${sk.length} nhà</div>`:''}${ks.length?`<div>🚫 Không thu: ${ks.map(r=>esc(r.code.slice(-5))).join(', ')}</div>`:''}<button class="btn ghost" id="rt-again">Xem lại nhà vắng</button></div>`;
-    $('rt-again').onclick=()=>{const st=rtState(RT);ls.set(st.k,{skip:[]});rtRender()};return}
+    $('rt-card').innerHTML=`<div class="house" style="border-color:var(--ok)"><b style="font-size:20px">Xong tuyến ${esc(RT)} 🎉</b><div>Thu ${done.length} nhà · <b>${dots(done.reduce((t,r)=>t+r.amount,0))}</b></div>${ap.length?`<div>⏰ Hẹn: ${ap.map(r=>`${esc(r.code.slice(-5))} ${esc(r.name||'')} (${esc(r.appt.slice(11))} ${esc(r.appt.slice(0,5))})`).join(', ')}</div>`:''}${sk.length?`<div>Còn chưa thu: ${sk.length} nhà</div>`:''}${ks.length?`<div>🚫 Không thu: ${ks.map(r=>esc(r.code.slice(-5))).join(', ')}</div>`:''}<button class="btn ghost" id="rt-again">Xem lại nhà vắng</button><button class="btn ghost" id="rt-tolist2">☰ Danh sách tuyến</button></div>`;
+    $('rt-again').onclick=()=>{const st=rtState(RT);ls.set(st.k,{skip:[]});rtRender()};$('rt-tolist2').onclick=()=>{RTV='list';rtRender()};return}
   const r=nx.r,idx=rows.indexOf(r)+1,ab=r.absent||0;
   nearUI(r);
-  $('rt-card').innerHTML=`<div class="house"><div class="ord">Nhà ${idx}/${rows.length}${r.ord?` · STT ${r.ord}`:''}${nx.round===2?' · vòng 2 (nhà vắng)':nx.round==='near'?' · 📍 nhà gần anh':''}${(()=>{const h=geoOf(r);return h&&LAST&&Date.now()-LAST.t<2*60e3?` · cách ~${fmtM(distM(LAST,h))}`:''})()}${ab?` · <span class="pill ${ab>=2?'late':'ap'}">vắng ${ab} lần</span>`:''}${r.appt?` · <span class="pill ${apMs(r.appt)<Date.now()?'late':'ap'}">⏰ hẹn ${esc(r.appt.slice(11))}</span>`:''}</div>
+  $('rt-card').innerHTML=`<div class="house"><div class="ord">Nhà ${idx}/${rows.length}${r.ord?` · STT ${r.ord}`:''}${nx.round===2?' · vòng 2 (nhà vắng)':nx.round==='near'&&RTJN?' · 📍 nhà gần anh':''}${(()=>{const h=geoOf(r);return h&&LAST&&Date.now()-LAST.t<2*60e3?` · cách ~${fmtM(distM(LAST,h))}`:''})()}${ab?` · <span class="pill ${ab>=2?'late':'ap'}">vắng ${ab} lần</span>`:''}${r.appt?` · <span class="pill ${apMs(r.appt)<Date.now()?'late':'ap'}">⏰ hẹn ${esc(r.appt.slice(11))}</span>`:''}</div>
     <div class="code">${esc(r.code.slice(0,-5))}<span style="color:var(--accent)">${esc(r.code.slice(-5))}</span></div>
     ${r.name?`<div style="font-size:18px;font-weight:700">${esc(r.name)}</div>`:''}${r.addr?`<div class="addr">📍 ${esc(r.addr)}</div>`:''}
     <div class="amt">${dots(r.amount)} đ</div>
@@ -484,6 +494,7 @@ function rtRender(){if(!V)return;const L=rtList();if(RT&&!L.find(x=>x.t===RT))RT
     <div id="rt-skbox" hidden style="display:grid;gap:8px"></div>
     <div id="rt-apbox" hidden style="display:grid;gap:8px"><div class="chips2"><button data-h="1">+1 giờ</button><button data-t="17">17h</button><button data-t="19">19h tối</button><button data-d="1">Sáng mai</button><button data-d="2">Ngày mốt</button></div>
       <div class="row"><input type="datetime-local" id="rt-when"><button class="btn" id="rt-apsave" style="flex:0 0 auto">Lưu hẹn</button></div></div>
+    <button class="btn ghost" id="rt-tolist" style="min-height:40px">☰ Danh sách tuyến</button>
     <button class="btn ghost" id="rt-more" style="min-height:40px">Lưu vị trí nhà · ghi tên / địa chỉ…</button>
   </div>`;
   $('rt-nav').onclick=()=>{const u='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(r.geo);if(HAS&&Native.open)Native.open(u);else window.open(u,'_blank')};
@@ -497,6 +508,7 @@ function rtRender(){if(!V)return;const L=rtList();if(RT&&!L.find(x=>x.t===RT))RT
     if(b.dataset.h)d.setTime(d.getTime()+ +b.dataset.h*3600e3);else if(b.dataset.t){d.setHours(+b.dataset.t,0,0,0);if(d<new Date())d.setDate(d.getDate()+1)}else{d.setDate(d.getDate()+ +b.dataset.d);d.setHours(8,0,0,0)}
     rtAppt(r,stamp(d))};
   $('rt-apsave').onclick=()=>{const v=$('rt-when').value;if(!v){msg('rt-msg','Chọn ngày giờ.');return}rtAppt(r,stamp(new Date(v)))};
+  $('rt-tolist').onclick=()=>{RTV='list';RTJ=null;rtRender();window.scrollTo({top:0})};
   $('rt-more').onclick=()=>openItem(r.code)}
 const fmtM=m=>m<1000?Math.round(m/5)*5+' m':(m/1000).toFixed(1).replace('.',',')+' km';
 function nearList(){if(!V||!LAST||Date.now()-LAST.t>2*60e3)return[];const lim=Math.max(40,Math.min(80,(LAST.acc||20)+20)),now=Date.now();
@@ -517,8 +529,8 @@ async function rtAbsent(r){RTJ=null;const st=rtState(RT);if(!st.s.skip.includes(
   render();rtRender();msg('rt-msg',`Nhà ${r.code.slice(-5)} vắng — để cuối tuyến, đi xong sẽ quay lại.`,'okm')}
 async function rtAppt(r,when){RTJ=null;try{V=await call('setAppt',{pin:PIN,ky:V.ky,code:r.code,when,note:'hẹn khi đi tuyến'});ls.set('view',V);syncAlarms();render();rtRender();msg('rt-msg',`Đã hẹn ${r.code.slice(-5)} lúc ${when} — đến giờ điện thoại nhắc.`,'okm')}
   catch(e){msg('rt-msg',e.message)}}
-$('rt-list').onclick=e=>{const b=e.target.closest('.route');if(!b)return;RT=b.dataset.t;RTJ=null;msg('rt-msg','');ls.set('rtCur',RT);rtRender();nearStart()};
-$('rt-near').onclick=e=>{const b=e.target.closest('.near');if(!b)return;RT=b.dataset.t;ls.set('rtCur',RT);RTJ=b.dataset.c;msg('rt-msg','');rtRender();window.scrollTo({top:0,behavior:'smooth'})};
+$('rt-list').onclick=e=>{const b=e.target.closest('.route');if(!b)return;RT=b.dataset.t;RTJ=null;RTV='list';msg('rt-msg','');ls.set('rtCur',RT);rtRender();nearStart()};
+$('rt-near').onclick=e=>{const b=e.target.closest('.near');if(!b)return;RT=b.dataset.t;ls.set('rtCur',RT);RTJ=b.dataset.c;RTJN=true;RTV='card';msg('rt-msg','');rtRender();window.scrollTo({top:0,behavior:'smooth'})};
 $('rt-back').onclick=()=>{RT=null;RTJ=null;ls.set('rtCur',null);rtRender()};
 const _render=render;render=function(){_render();try{vtpAsk()}catch(e){}if(MODE==='route'&&!$('v-route').hidden)rtRender()};
 
