@@ -45,7 +45,7 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
   await p.click('#flt button[data-f=done]'); console.log('tab đã thu:', await T('#list'));
   console.log('printed:', JSON.stringify(await p.evaluate(() => window.__printed.map(x => [x.addr.slice(-2), x.c, x.len > 5000]))));
   // ca đi thu
-  await p.click('#flt button[data-f=left]');await p.click('#sh-btn');console.log('ca 1:',await T('#main-msg'));await p.click('#sh-btn');await p.waitForTimeout(50);console.log('ca 2:',await T('#shift'),JSON.stringify(await p.evaluate(()=>window.__trackArgs[1])));
+  await p.click('#flt button[data-f=left]');console.log('bỏ ca:',await p.$('#shift')===null);
   // vị trí nhà + hẹn
   await p.click('.item[data-c="PB20050009999"]');await p.fill('#d-addr','12 Lê Lợi');await p.click('#d-loc');await p.waitForTimeout(150);console.log('loc:',await T('#d-msg'));
   await p.click('#d-nav');console.log('nav:',await p.evaluate(()=>window.__opened));

@@ -74,7 +74,6 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
   <div id="v-main" hidden>
     <div class="top"><div><div class="muted">Kỳ <span id="ky"></span></div><h1 id="who" style="margin:0"></h1></div>
       <div class="row" style="flex:0 0 auto"><button class="icon" id="open-rep" aria-label="Báo cáo">📊</button><button class="icon" id="reload" aria-label="Tải lại">⟳</button><button class="icon" id="open-set" aria-label="Cài đặt">⚙</button></div></div>
-    <div class="shift" id="shift"><div><b id="sh-t">Chưa vào ca</b><div class="muted" id="sh-s">Bắt đầu ca để chủ đại lý thấy vị trí trên đường đi thu.</div></div><button class="btn" id="sh-btn">Bắt đầu ca</button></div>
     <div id="vtp-bar" hidden></div>
     <div class="rt-tabs"><button class="btn" id="m-route">🧭 Đi tuyến</button><button class="btn ghost" id="m-list">📋 Danh sách</button></div>
     <div id="v-route" hidden>
@@ -303,8 +302,8 @@ $('d-vtp').onclick=()=>vtpOpen(CUR,'d-msg');
 $('d-done').onclick=async()=>{if(!CUR)return;const r=CUR,name=$('d-name').value.trim(),at=stamp(new Date());$('d-done').disabled=true;
   let m='Đã báo thu xong.';
   const g=recentLoc();
-  try{V=await call('done',{pin:PIN,ky:V.ky,code:r.code,name,lat:g&&g.lat,lng:g&&g.lng});ls.set('view',V);if(HAS&&Native.unschedule)Native.unschedule(r.code)}
-  catch(e){if(/kết nối|mạng|lỗi \d/i.test(e.message)){Q.push({a:'done',ky:V.ky,code:r.code,name,at,lat:g&&g.lat,lng:g&&g.lng});ls.set('queue',Q);m='Mất mạng — đã lưu trên máy, app tự gửi khi có mạng.'}else{msg('d-msg',e.message);$('d-done').disabled=false;return}}
+  try{V=await call('done',{pin:PIN,ky:V.ky,code:r.code,name});ls.set('view',V);if(HAS&&Native.unschedule)Native.unschedule(r.code)}
+  catch(e){if(/kết nối|mạng|lỗi \d/i.test(e.message)){Q.push({a:'done',ky:V.ky,code:r.code,name,at});ls.set('queue',Q);m='Mất mạng — đã lưu trên máy, app tự gửi khi có mạng.'}else{msg('d-msg',e.message);$('d-done').disabled=false;return}}
   $('d-done').disabled=false;render();openItem(r.code);msg('d-msg',m,'okm')};
 let armUndo=0;
 $('d-skip').onclick=()=>skipBox('d-skbox',CUR,'d-msg');
@@ -368,16 +367,9 @@ $('d-nav').onclick=()=>{if(!CUR||!CUR.geo)return;const u='https://www.google.com
 
 /* ---------- ca đi thu (vị trí nền) ---------- */
 function shiftInfo(){try{return HAS&&Native.trackInfo?JSON.parse(Native.trackInfo()):{on:false}}catch(e){return{on:false}}}
-function shiftUI(){const t=shiftInfo();$('shift').classList.toggle('on',!!t.on);$('sh-t').textContent=t.on?'Đang trong ca đi thu':'Chưa vào ca';
-  let sub='Bắt đầu ca để chủ đại lý thấy vị trí trên đường đi thu.';
-  if(t.on){const a=String(t.last||'').split(',');sub='Vị trí đang gửi cho chủ đại lý'+(a.length>=4?` · điểm cuối ${new Date(+a[3]).toTimeString().slice(0,5)}`:' · đang bắt GPS')+(t.buf?` · ${t.buf} điểm chờ gửi`:'')}
-  if(!HAS)sub='Chỉ có trong app Android.';$('sh-s').textContent=sub;$('sh-btn').textContent=t.on?'Kết thúc ca':'Bắt đầu ca';$('sh-btn').className='btn'+(t.on?' bad':'')}
-window.__track=(on,m)=>{shiftUI();if(m)msg('main-msg',m)};
-$('sh-btn').onclick=()=>{if(!HAS||!Native.trackStart){msg('main-msg','Chỉ có trong app Android.');return}const t=shiftInfo();
-  if(t.on){Native.trackStop();return}
-  if(!ls.get('trackOk',false)){if(!shArm){shArm=1;setTimeout(()=>shArm=0,10000);msg('main-msg','Khi vào ca, app gửi vị trí của bạn cho chủ đại lý (kể cả khi tắt màn hình) đến khi bấm "Kết thúc ca". Bấm "Bắt đầu ca" lần nữa để đồng ý.','okm');return}ls.set('trackOk',true)}
-  msg('main-msg','');Native.trackStart(server(),PIN)};
-let shArm=0;setInterval(()=>{if(!$('v-main').hidden)shiftUI()},30000);
+/* anh Sơn bỏ theo dõi vị trí đại lý (06/12): không còn ca đi thu; máy nào đang bật thì tắt */
+function shiftUI(){try{if(shiftInfo().on&&HAS&&Native.trackStop)Native.trackStop()}catch(e){}}
+window.__track=()=>{};
 
 /* ---------- báo cáo ---------- */
 let REP=null;
@@ -522,8 +514,8 @@ async function nearTick(){if(nearBusy||document.hidden||MODE!=='route'||!RT||!V|
 function nearStart(){clearInterval(nearT);nearT=setInterval(nearTick,25000);nearTick()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)nearTick()});
 async function rtDone(r){RTJ=null;$('rt-done').disabled=true;const g=recentLoc(),at=stamp(new Date());let m=`Đã thu ${r.code.slice(-5)} · ${dots(r.amount)}.`;
-  try{V=await call('done',{pin:PIN,ky:V.ky,code:r.code,name:r.name,lat:g&&g.lat,lng:g&&g.lng});ls.set('view',V);if(HAS&&Native.unschedule)Native.unschedule(r.code)}
-  catch(e){if(/kết nối|mạng|lỗi \d/i.test(e.message)){Q.push({a:'done',ky:V.ky,code:r.code,name:r.name,at,lat:g&&g.lat,lng:g&&g.lng});ls.set('queue',Q);m+=' (mất mạng — đã lưu, tự gửi sau)'}else{msg('rt-msg',e.message);$('rt-done').disabled=false;return}}
+  try{V=await call('done',{pin:PIN,ky:V.ky,code:r.code,name:r.name});ls.set('view',V);if(HAS&&Native.unschedule)Native.unschedule(r.code)}
+  catch(e){if(/kết nối|mạng|lỗi \d/i.test(e.message)){Q.push({a:'done',ky:V.ky,code:r.code,name:r.name,at});ls.set('queue',Q);m+=' (mất mạng — đã lưu, tự gửi sau)'}else{msg('rt-msg',e.message);$('rt-done').disabled=false;return}}
   render();rtRender();msg('rt-msg',m,'okm');window.scrollTo({top:0,behavior:'smooth'})}
 async function rtAbsent(r){RTJ=null;const st=rtState(RT);if(!st.s.skip.includes(r.code)){st.s.skip.push(r.code);ls.set(st.k,st.s)}
   try{V=await call('absent',{pin:PIN,ky:V.ky,code:r.code});ls.set('view',V)}catch(e){r.absent=(r.absent||0)+1}
