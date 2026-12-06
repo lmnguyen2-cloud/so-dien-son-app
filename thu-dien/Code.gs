@@ -86,10 +86,29 @@ function mirror_(src) {
   const out = codes.map(r => { const q = R[String(r[0]).trim().toUpperCase()]; if (q) k++; return q ? [q.t, q.o || ''] : ['', '']; });
   s.getRange(2, c0, n - 1, 2).setValues(out); return k;
 }
+// nguồn "cố định": tab đại lý = toàn bộ danh sách tuyến, sắp theo thứ tự, cước anh tự cập nhật
+const fixed_ = () => { try { return JSON.parse(P.getProperty('fixed') || '[]'); } catch (e) { return []; } };
+const isFixed_ = src => fixed_().includes(src);
+function layout_(src, ky, keep) {
+  const s = agentTab_(src), v = rows_(s), R = routes_(src), old = {};
+  v.forEach(r => { const c = String(r[1]).trim().toUpperCase(); if (!c) return; const o = old[c] || (old[c] = {});
+    if (String(r[2]).trim()) o.name = String(r[2]).trim(); if (String(r[7]).trim()) o.addr = String(r[7]).trim(); if (String(r[8]).trim()) o.geo = String(r[8]).trim();
+    if (keep && kyTxt_(r[0]) === ky) o.row = r; });
+  const codes = Object.keys(R).sort((a, b) => (R[a].o || 1e9) - (R[b].o || 1e9) || a.localeCompare(b));
+  const out = codes.map(c => { const q = R[c], o = old[c] || {}, k = o.row;
+    const row = k ? k.slice(0, HEAD.length) : [ky, c, '', '', '', '', '', '', '', '', '', '', '', '', '', ''];
+    row[0] = ky; row[1] = c; row[2] = o.name || q.name || ''; row[7] = o.addr || q.addr || ''; row[8] = o.geo || '';
+    row[HEAD.length - 2] = q.t; row[HEAD.length - 1] = q.o || ''; return row; });
+  const n = s.getLastRow(); if (n > 1) s.getRange(2, 1, n - 1, HEAD.length).clearContent();
+  if (out.length) s.getRange(2, 1, out.length, HEAD.length).setValues(out);
+  const f = fixed_(); if (!f.includes(src)) { f.push(src); P.setProperty('fixed', JSON.stringify(f)); }
+  return out.length;
+}
 function view_(a, ky) {
   const s = agentTab_(a.src), v = rows_(s); ky = ky || curKy_(v);
   const list = [], R = routes_(a.src);
   v.forEach((r, i) => { if (kyTxt_(r[0]) === ky && String(r[1]).trim()) list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: +r[3] || 0, done: r[4] === DONE, paid: r[4] === PAID, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]), absent: +r[11] || 0, sent: String(r[12] || ''), vtp: tTxt_(r[13]) }); });
+  for (let i = list.length - 1; i >= 0; i--) { const x = list[i]; if (!(x.amount > 0) && !x.done && !x.paid) list.splice(i, 1); }
   list.forEach(x => { const q = R[x.code.toUpperCase()]; if (q) { x.route = q.t; x.ord = q.o; if (!x.name && q.name) x.name = q.name; if (!x.addr && q.addr) x.addr = q.addr; } });
   return { agent: { name: a.name, src: a.src, phone: a.phone }, ky, rows: list };
 }
@@ -200,6 +219,13 @@ const API = {
       return { lot, n: out.length, sum: out.reduce((x, r) => x + r[4], 0), skip: skip + want.size }; });
   },
   // ----- chủ -----
+  // sắp lại tab đại lý theo tuyến (bỏ dữ liệu cũ, giữ tên/địa chỉ/tọa độ nhà), đánh dấu nguồn cố định
+  fixLayout(b) { admin_(b); const src = norm_(b.src), km = String(b.ky || '').trim().match(/^(\d{1,2})\/(\d{4})$/); if (!src || !km) throw new Error('Thiếu nguồn hoặc kỳ (MM/yyyy)');
+    const ky = ('0' + km[1]).slice(-2) + '/' + km[2]; return locked_(() => ({ src, ky, n: layout_(src, ky, !!b.keep) })); },
+  // sang kỳ mới cho nguồn cố định: giữ danh sách + tên/địa chỉ/tọa độ, xóa cước và trạng thái
+  newKy(b) { admin_(b); const km = String(b.ky || '').trim().match(/^(\d{1,2})\/(\d{4})$/); if (!km) throw new Error('Kỳ phải dạng MM/yyyy');
+    const ky = ('0' + km[1]).slice(-2) + '/' + km[2], list = b.src ? [norm_(b.src)] : fixed_(); const o = {};
+    return locked_(() => { list.forEach(src => { if (!isFixed_(src)) return; o[src] = layout_(src, ky, false); }); return { ky, done: o }; }); },
   mirrorRoutes(b) { admin_(b); return locked_(() => { const o = {}; agents_().forEach(a => o[a.src] = mirror_(a.src)); return { mirrored: o }; }); },
   // lô đại lý gửi: chưa nhận + 20 lô nhận gần nhất
   inbox(b) {
@@ -258,7 +284,8 @@ const API = {
     if (!src || !ky) throw new Error('Thiếu nguồn hoặc kỳ (MM/yyyy)');
     return locked_(() => {
       const s = agentTab_(src), v = rows_(s), at = {}, names = {}, addrs = {}, geos = {}, RR = routes_(src);
-      v.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (!c) return; if (kyTxt_(r[0]) === ky) at[c] = { i: i + 2, r };
+      const fx = isFixed_(src);
+      v.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (!c) return; if (fx || kyTxt_(r[0]) === ky) at[c] = { i: i + 2, r };
         if (String(r[2]).trim()) names[c] = String(r[2]).trim(); if (String(r[7]).trim()) addrs[c] = String(r[7]).trim(); if (String(r[8]).trim()) geos[c] = String(r[8]).trim(); });
       let add = [], upd = 0, keep = 0;
       (b.rows || []).forEach(x => { const c = String(x[0]).trim().toUpperCase(), amt = Math.round(+x[1] || 0); if (!c || amt <= 0) return;

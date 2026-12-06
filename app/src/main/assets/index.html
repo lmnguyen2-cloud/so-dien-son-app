@@ -608,7 +608,9 @@ function ratesSet_(rows) {
     <details id="th-tbox"><summary class="hint">Tuyến đi thu (nạp file Excel đã xếp tuyến)</summary>
       <p class="hint" style="margin-top:6px">File mẫu: cột <b>Nguồn · Tuyến · Thứ tự · Mã KH · Tên KH · Địa chỉ</b>. Mỗi nguồn trong file sẽ <b>thay toàn bộ</b> tuyến cũ của nguồn đó. Mã chưa ghi tuyến vào nhóm "Chưa xếp tuyến"; Thứ tự để trống thì theo thứ tự dòng. Tuyến giữ qua các tháng — chỉ nạp lại khi đổi.</p>
       <label>Chọn file tuyến<input type="file" id="th-tfile" accept=".xlsx,.csv"></label>
-      <p class="hint" id="th-tnote"></p></details>
+      <p class="hint" id="th-tnote"></p>
+      <p class="hint" style="margin-top:10px">Đại lý <b>cố định theo tuyến</b> (vd TRI): tab đại lý là cả danh sách tuyến, anh tự điền cước. Đầu tháng bấm nút dưới để sang kỳ ở ô "Kỳ" — xóa cước + trạng thái tháng trước, giữ danh sách, tên, địa chỉ, tọa độ.</p>
+      <button class="btn ghost" id="th-newky">🔁 Sang kỳ mới cho đại lý cố định</button></details>
     <p class="hint">Check từng nguồn một, xong nguồn nào gửi ngay cho đại lý đó — đang chạy dở mà dừng thì các nguồn đã xong vẫn giữ.</p>
     <div class="tbl"><table id="th-sum"></table></div>
     <p class="hint" id="th-book"></p>
@@ -880,6 +882,9 @@ function thRouteRows(rows){const H=r=>r.map(v=>Calc.strip(String(v==null?'':v)).
   const by={},seq={};rows.slice(hi+1).forEach(r=>{if(!r)return;const g=i=>String(r[i]==null?'':r[i]).trim();const code=g(C.code).toUpperCase();if(!/^[A-Z]{2}\d{8,14}$/.test(code))return;
     const src=Calc.strip(g(C.src)).toUpperCase();if(!src)return;const rt=g(C.rt)||'Chưa xếp tuyến',k=src+'|'+rt;seq[k]=(seq[k]||0)+1;
     (by[src]=by[src]||[]).push([code,rt,+String(g(C.ord)).replace(',','.')||seq[k],g(C.name),g(C.addr)])});return by}
+let nkArm=0;$('th-newky').onclick=async()=>{const N=$('th-tnote'),ky=$('th-ky').value.trim();if(!/^\d{1,2}\/\d{4}$/.test(ky)){N.textContent='Nhập ô Kỳ dạng MM/yyyy trước.';return}
+  if(!nkArm){nkArm=1;setTimeout(()=>nkArm=0,10000);N.textContent=`Sang kỳ ${ky}: cước và trạng thái "đã thu" tháng trước của các đại lý cố định sẽ bị xóa. Bấm lần nữa để làm.`;return}
+  nkArm=0;N.textContent='Đang chuyển kỳ…';try{const j=await thCall('newKy',{ky});const ks=Object.keys(j.done||{});N.textContent=ks.length?`Đã sang kỳ ${j.ky}: `+ks.map(k=>`${k} ${j.done[k]} nhà`).join(' · ')+'. Giờ anh điền cước vào cột "Số tiền" trên sheet.':'Chưa có đại lý nào ở chế độ cố định.'}catch(e){N.textContent=e.message}};
 $('th-tfile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const N=$('th-tnote');
   if(!$('th-key').value.trim()){N.textContent='Nhập mã quản lý trước.';return}
   try{const by=thRouteRows(/\.xlsx$/i.test(f.name)?await XL.read(await f.arrayBuffer()):XL.csvRows(await f.text()));const srcs=Object.keys(by);

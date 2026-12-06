@@ -80,4 +80,14 @@ r = call({ a: 'vtp', pin: '3333', ky: '02/2027', code: 'PB11070000103' }); eq([r
 r = call({ a: 'report', pin: '3333' }); eq(r.days[0].items.filter(x => x[7]).length, 2, 'report vtp');
 r = call({ a: 'mirrorRoutes', key: KEY }); eq(typeof r.mirrored.KHA, 'number', 'mirror');
 { const sh = env.books[Object.keys(env.books).find(k => env.books[k].getName() === 'Thu tại nhà')].getSheetByName('KHA'); const rw = sh.d.find(x => x[1] === 'PB11070000002'); eq([rw[14], rw[15], sh.d[0][14], sh.d[1].length >= 14], ['Tuyến 5', 1, 'Tuyến', true], 'mirror cols'); }
+// nguồn cố định theo tuyến
+r = call({ a: 'setRoutes', key: KEY, src: 'HUNG', rows: [['PB11070000103', 'T2', 3, 'Ba'], ['PB11070000101', 'T1', 1, 'Một'], ['PB11070000150', 'T1', 2, 'Hai', 'Ấp X']] });
+r = call({ a: 'fixLayout', key: KEY, src: 'HUNG', ky: '3/2027' }); eq([r.n, r.ky], [3, '03/2027'], 'fixLayout');
+{ const sh = env.books[Object.keys(env.books).find(k => env.books[k].getName() === 'Thu tại nhà')].getSheetByName('HUNG'); eq(sh.d.slice(1, 4).map(x => (x || [])[1] || ''), ['PB11070000101', 'PB11070000150', 'PB11070000103'], 'layout order');
+  eq([sh.d[1][3], sh.d[1][4], sh.d[2][7], sh.d[2][14], sh.d[2][15]], ['', '', 'Ấp X', 'T1', 2], 'layout cleared'); sh.d[2][3] = 120000; }
+r = call({ a: 'login', pin: '3333' }); eq([r.ky, r.rows.map(x => x.code)], ['03/2027', ['PB11070000150']], 'fixed view hides no-cước');
+r = call({ a: 'push', key: KEY, src: 'HUNG', ky: '03/2027', rows: [['PB11070000101', 90000]] }); eq([r.added, r.updated], [0, 1], 'push fixed in place');
+r = call({ a: 'done', pin: '3333', ky: '03/2027', code: 'PB11070000101' });
+r = call({ a: 'newKy', key: KEY, ky: '04/2027' }); eq(r.done.HUNG, 3, 'newKy');
+r = call({ a: 'login', pin: '3333' }); eq([r.ky, r.rows.length], ['04/2027', 0], 'newKy cleared');
 console.log(ok ? 'TẤT CẢ OK' : 'CÓ LỖI'); process.exit(ok ? 0 : 1);
