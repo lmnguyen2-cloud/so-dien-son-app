@@ -72,6 +72,13 @@ public class MainActivity extends Activity {
     bar.addView(bSo, new LinearLayout.LayoutParams(0, -2, 1f)); bar.addView(bOtp, new LinearLayout.LayoutParams(0, -2, 1f)); bar.addView(bTram, new LinearLayout.LayoutParams(0, -2, 1f));
     root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
     setContentView(root);
+    // Bàn phím mở → ẩn thanh dưới cho rộng chỗ nhập
+    final View decor = getWindow().getDecorView();
+    root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+      android.graphics.Rect r = new android.graphics.Rect(); decor.getWindowVisibleDisplayFrame(r);
+      int h = decor.getRootView().getHeight(); boolean kb = h > 0 && (h - r.bottom) > h * 0.15;
+      int v = kb ? View.GONE : View.VISIBLE; if (bar.getVisibility() != v) bar.setVisibility(v);
+    });
 
     CookieManager cm = CookieManager.getInstance(); cm.setAcceptCookie(true); cm.setAcceptThirdPartyCookies(otp, true);
 

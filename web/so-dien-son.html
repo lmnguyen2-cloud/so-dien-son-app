@@ -75,6 +75,11 @@ details summary{cursor:pointer;font-weight:600}
 .seg button[aria-pressed="true"]{background:var(--panel);color:var(--accent);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 @media (max-width:520px){.stats{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Đang gõ (bàn phím mở): đầu trang không dính, giấu tên app + cảnh báo nháp */
+body.kb header{position:static}
+textarea,input{scroll-margin-top:30px}
+body.kb .brand,body.kb #nhap-warn{display:none!important}
+#nhap-warn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 
 <div class="wrap">
@@ -1698,4 +1703,19 @@ if(!$('l-day').value)$('l-day').value=today();
 const fd0=store.get('loc_draft',null);if(fd0){$('f-name').value=fd0.n||'';$('f-target').value=fd0.t||'';$('f-rate').value=fd0.r||'';fK=fd0.k||'';$('f-kx').value=fd0.kx||'';$('f-min').value=fd0.mn||'';$('f-max').value=fd0.mx||'';$('f-xmin').value=fd0.xa||'';$('f-xmax').value=fd0.xb||'';(fd0.ag||[]).forEach(a=>SEL.agents.add(a));(fd0.lo||[]).forEach(a=>SEL.lots.add(a))}else{$('f-target').value='2.000.000';$('f-rate').value='2';fK='3'}
 if(HAS_NATIVE)setTimeout(()=>Native.askServers(),1500);
 renderBank();renderDL();renderTra();renderLo();renderLoc();show(store.get('tab','lo'));
+
+// Bàn phím: khi gõ vào ô nhập → thu gọn đầu trang, đưa ô nhập ra giữa màn hình (chỉ màn hình cảm ứng)
+(function(){
+  if(!(window.Native||matchMedia('(pointer:coarse)').matches))return;
+  const isTxt=e=>e&&(e.tagName==='TEXTAREA'||(e.tagName==='INPUT'&&!/^(checkbox|radio|button|submit|file|range|color)$/.test(e.type)));
+  let H0=innerHeight,t=0,open=false;
+  const fit=()=>{const a=document.activeElement;if(isTxt(a))a.scrollIntoView({block:a.tagName==='TEXTAREA'?'start':'center'})};
+  addEventListener('focusin',e=>{if(!isTxt(e.target))return;clearTimeout(t);document.body.classList.add('kb');setTimeout(fit,350)});
+  addEventListener('focusout',()=>{clearTimeout(t);t=setTimeout(()=>{if(!isTxt(document.activeElement)){document.body.classList.remove('kb');open=false}},150)});
+  addEventListener('resize',()=>{const h=innerHeight;
+    if(h<H0*0.8){open=true;if(isTxt(document.activeElement))setTimeout(fit,60);return}
+    H0=Math.max(H0,h);
+    // bàn phím vừa đóng (nút Back) mà ô vẫn đang chọn → bỏ chọn, hiện lại đầu trang
+    if(open){open=false;const a=document.activeElement;if(isTxt(a))a.blur();document.body.classList.remove('kb')}});
+})();
 </script>
