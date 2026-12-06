@@ -87,7 +87,8 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
   await p.click('#rt-done');await p.waitForTimeout(150);console.log('vòng 2 thu xong →',await T('#rt-card'));
   console.log('server:',JSON.stringify(await p.evaluate(()=>window.__srv({a:'login',pin:'1111'}).rows.filter(r=>r.route).map(r=>[r.code.slice(-2),r.done,r.absent||0,r.appt?1:0]))));
   if(process.env.SHOT3){await p.click('#rt-back');await p.click('.route[data-t="Tuyến 2"]');await p.waitForTimeout(30);await p.screenshot({path:process.env.SHOT3})}
-  await p.click('#m-list');
+  await p.click('#m-list');await p.click('#flt button[data-f=all]').catch(()=>{});await p.waitForTimeout(30);console.log('ds tuyến:',(await p.$$eval('#list .rt-h',e=>e.map(x=>x.innerText.replace(/\n/g,' ')))).join(' / '));
+  await p.click('#list .rt-go');await p.waitForTimeout(50);console.log('đi tuyến từ ds:',await T('#rt-name'),'| mode list hidden',await p.$eval('#v-list',e=>e.hidden));await p.click('#m-list');
   await p.click('#m-list');await p.click('#flt button[data-f=all]').catch(()=>{});await p.evaluate(()=>{const K=window.__key;window.__srv({a:'push',key:K,src:'HUY',ky:'12/2026',rows:[['PB20050000077',77000]]})});await p.click('#reload');await p.waitForTimeout(200);
   await p.click('.item[data-c="PB20050000077"]');await p.click('#d-vtp');await p.click('#sh-item [data-close]');
   await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await p.waitForTimeout(400);console.log('ds quay lại:',await T('#vtp-bar'));
