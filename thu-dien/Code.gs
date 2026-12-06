@@ -7,7 +7,7 @@
 const MA_QUAN_LY = 'doi-ma-quan-ly';
 const P = PropertiesService.getScriptProperties();
 const TZ = 'Asia/Ho_Chi_Minh';
-const HEAD = ['Kỳ', 'Mã KH', 'Tên KH', 'Số tiền', 'Trạng thái', 'Giờ thu', 'Ghi chú', 'Địa chỉ', 'Tọa độ nhà', 'Hẹn', 'Nơi thu', 'Vắng', 'Gửi sổ'];
+const HEAD = ['Kỳ', 'Mã KH', 'Tên KH', 'Số tiền', 'Trạng thái', 'Giờ thu', 'Ghi chú', 'Địa chỉ', 'Tọa độ nhà', 'Hẹn', 'Nơi thu', 'Vắng', 'Gửi sổ', 'Trả VTP'];
 const DONE = 'Đã thu';
 const PAID = 'Đã TT (sổ)';   // sổ tổng tháng đã tính % (cột D + E) → cước về 0, app đại lý ẩn mã
 
@@ -82,7 +82,7 @@ function routes_(src) { const s = routeTab_(), n = s.getLastRow(), m = {}; if (n
 function view_(a, ky) {
   const s = agentTab_(a.src), v = rows_(s); ky = ky || curKy_(v);
   const list = [], R = routes_(a.src);
-  v.forEach((r, i) => { if (kyTxt_(r[0]) === ky && String(r[1]).trim()) list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: +r[3] || 0, done: r[4] === DONE, paid: r[4] === PAID, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]), absent: +r[11] || 0, sent: String(r[12] || '') }); });
+  v.forEach((r, i) => { if (kyTxt_(r[0]) === ky && String(r[1]).trim()) list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: +r[3] || 0, done: r[4] === DONE, paid: r[4] === PAID, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]), absent: +r[11] || 0, sent: String(r[12] || ''), vtp: tTxt_(r[13]) }); });
   list.forEach(x => { const q = R[x.code.toUpperCase()]; if (q) { x.route = q.t; x.ord = q.o; if (!x.name && q.name) x.name = q.name; if (!x.addr && q.addr) x.addr = q.addr; } });
   return { agent: { name: a.name, src: a.src, phone: a.phone }, ky, rows: list };
 }
@@ -121,6 +121,15 @@ const API = {
       const g = geo_(b.lat, b.lng); if (g) { s.getRange(x.i, 11).setValue(g); if (!String(x.r[8]).trim()) s.getRange(x.i, 9).setValue(g); }
       if (String(x.r[9]).trim()) s.getRange(x.i, 10).setValue('');
       if (b.name != null && String(b.name).trim() && !String(x.r[2]).trim()) s.getRange(x.i, 3).setValue(String(b.name).trim());
+      return view_(a, b.ky); });
+  },
+  // đại lý báo đã trả hóa đơn trên ViettelPay Pro (chưa thu thì tính luôn là đã thu)
+  vtp(b) {
+    const a = agentByPin_(b.pin);
+    return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code), t = now_();
+      if (x.r[4] !== DONE && x.r[4] !== PAID) s.getRange(x.i, 5, 1, 2).setValues([[DONE, t]]);
+      s.getRange(x.i, 14).setValue(t);
+      if (String(x.r[9]).trim()) s.getRange(x.i, 10).setValue('');
       return view_(a, b.ky); });
   },
   undo(b) {
@@ -169,7 +178,7 @@ const API = {
   report(b) {
     const a = agentByPin_(b.pin), v = rows_(agentTab_(a.src)), d = {};
     v.forEach(r => { if (r[4] !== DONE) return; const t = tTxt_(r[5]), k = dayKey_(t); if (!k) return;
-      (d[k] = d[k] || { day: t.slice(0, 10), n: 0, sum: 0, items: [] }); d[k].n++; d[k].sum += +r[3] || 0; d[k].items.push([String(r[1]), String(r[2]), +r[3] || 0, t.slice(11), String(r[7] || ''), kyTxt_(r[0]), String(r[12] || '')]); });
+      (d[k] = d[k] || { day: t.slice(0, 10), n: 0, sum: 0, items: [] }); d[k].n++; d[k].sum += +r[3] || 0; d[k].items.push([String(r[1]), String(r[2]), +r[3] || 0, t.slice(11), String(r[7] || ''), kyTxt_(r[0]), String(r[12] || ''), tTxt_(r[13])]); });
     return { days: Object.keys(d).sort().reverse().slice(0, Math.min(+b.limit || 62, 400)).map(k => { d[k].items.sort((x, y) => x[3] < y[3] ? -1 : 1); return d[k]; }) };
   },
   // đại lý gửi các mã đã thu (chưa gửi) cho anh Sơn → tab "Lo gui"; lô tên "NGUỒN d.m.yy"

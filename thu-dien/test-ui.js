@@ -59,6 +59,8 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
   await p.fill('#r-q','');await p.dispatchEvent('#r-q','input');
   await p.click('#r-share');const sv=await p.evaluate(()=>window.__saved);console.log('xuất:',sv.n,sv.sh,await T('#r-msg'));require('fs').writeFileSync(process.env.XOUT||'/tmp/thu.xlsx',Buffer.from(sv.b,'base64'));
   await p.click('#r-quick button[data-q=all]');console.log('tất cả:',await T('#r-f-n'));
+  await p.click('#r-list .vtb');await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await p.waitForTimeout(400);console.log('bc vtp:',await T('#vtp-bar'));
+  await p.click('#vtp-yes');await p.waitForTimeout(300);console.log('bc sau:',await T('#r-list'),'| bar',await p.$eval('#vtp-bar',e=>e.hidden));
   console.log('nút gửi:',await T('#r-send'));await p.click('#r-send');console.log('hỏi:',await T('#r-msg'));await p.click('#r-send');await p.waitForTimeout(200);console.log('gửi:',await T('#r-msg'),'| nút',await T('#r-send'),'| list',await T('#r-list'));
   if(process.env.SHOT2){await p.screenshot({path:process.env.SHOT2})}
   await p.click('#sh-rep [data-close]');
@@ -68,6 +70,7 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
     window.__srv({a:'setRoutes',key:K,src:'HUY',rows:[['PB20050000012','Tuyến 1',1,'Chị Hai','Ấp 1'],['PB20050000011','Tuyến 1',2,'Anh Ba','Ấp 2'],['PB20050000013','Tuyến 1',3,'',''],['PB20050000014','Tuyến 2',1,'','Ấp 9']]})});
   await p.click('#reload');await p.waitForTimeout(200);await p.click('#m-route');await p.waitForTimeout(50);console.log('tuyến:',await T('#rt-list'));
   await p.click('.route[data-t="Tuyến 1"]');await p.waitForTimeout(30);console.log('nhà 1:',await T('#rt-card'));
+  await p.click('#rt-rev');await p.waitForTimeout(30);console.log('ngược:',await T('#rt-name'),await T('#rt-card .ord'),await T('#rt-card .code'),'|',await T('#rt-rev'));await p.click('#rt-rev');await p.waitForTimeout(30);console.log('xuôi:',await T('#rt-card .ord'),await T('#rt-card .code'));
   await p.click('#rt-print');await p.waitForTimeout(250);console.log('in→vị trí:',await T('#rt-msg'),'| server geo 12:',await p.evaluate(()=>window.__srv({a:'login',pin:'1111'}).rows.find(r=>r.code.endsWith('012')).geo));
   await p.evaluate(()=>{const v=window.__srv({a:'login',pin:'1111'});window.__srv({a:'setLoc',pin:'1111',ky:v.ky,code:'PB20050000014',lat:10.2252,lng:103.9602})});
   await p.click('#rt-done');await p.waitForTimeout(150);console.log('sau thu:',await T('#rt-prog'),'|',await T('#rt-card .ord'),await T('#rt-card .code'));

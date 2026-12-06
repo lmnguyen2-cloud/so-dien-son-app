@@ -48,7 +48,8 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 .route b{font-size:17px}.route .bar2{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px;width:160px;max-width:40vw}.route .bar2 i{display:block;height:100%;background:var(--ok)}
 .near{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--panel);border:2px dashed var(--ok);border-radius:12px;padding:10px 12px}.near>b{color:var(--ok);white-space:nowrap}
 .btn.vtp{background:#fff;color:#c8102e;border:2px solid #c8102e;font-family:var(--sans)}
-#vtp-bar{background:var(--panel);border:2px solid #c8102e;border-radius:12px;padding:12px;margin:8px 0;display:grid;gap:8px}
+#vtp-bar{background:var(--panel);border:2px solid #c8102e;border-radius:12px;padding:12px;display:grid;gap:8px;position:fixed;left:12px;right:12px;bottom:12px;z-index:999;box-shadow:0 8px 30px rgba(0,0,0,.3);max-width:560px;margin:0 auto}
+.pill.vt{background:#fde8eb;color:#c8102e}.vtb{border:1px solid #c8102e;background:#fff;color:#c8102e;border-radius:8px;padding:4px 8px;font-size:15px;cursor:pointer}
 .house{background:var(--panel);border:2px solid var(--accent);border-radius:16px;padding:16px;display:grid;gap:10px}
 .house .ord{font:700 14px var(--sans);color:var(--accent)}.house .code{font:700 22px var(--mono);overflow-wrap:anywhere}.house .amt{font:700 34px var(--mono);font-variant-numeric:tabular-nums}
 .house .addr{font-size:17px}.btn.big{min-height:56px;font:700 18px var(--sans)}
@@ -77,7 +78,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
     <div id="v-route" hidden>
       <div id="rt-pick"><div class="routes" id="rt-list"></div></div>
       <div id="rt-run" hidden style="display:grid;gap:10px">
-        <div class="top"><div><div class="muted" id="rt-prog"></div><h2 id="rt-name" style="margin:0"></h2></div><button class="btn ghost" id="rt-back" style="min-height:40px;padding:6px 12px">Đổi tuyến</button></div>
+        <div class="top"><div><div class="muted" id="rt-prog"></div><h2 id="rt-name" style="margin:0"></h2></div><div style="display:flex;gap:6px;flex:0 0 auto"><button class="btn ghost" id="rt-rev" style="min-height:40px;padding:6px 10px" title="Đổi đầu đuôi tuyến">⇅ Đi ngược</button><button class="btn ghost" id="rt-back" style="min-height:40px;padding:6px 12px">Đổi tuyến</button></div></div>
         <div id="rt-near" hidden style="display:grid;gap:6px"></div>
         <div id="rt-card"></div>
         <div id="rt-msg"></div>
@@ -249,7 +250,7 @@ function openItem(code){const r=V.rows.find(x=>x.code===code);if(!r)return;CUR=r
   $('d-code').textContent=r.code;$('d-amt').textContent=dots(r.amount)+' đ';$('d-words').textContent=docSo(r.amount);
   $('d-name').value=r.name||'';drawReceipt(r,r.name);
   $('d-state').innerHTML=r.done?`<div class="msg okm">Đã thu lúc ${esc(r.at||'')}${r.q?' — chờ gửi lên máy chủ':''}</div>`:'';
-  $('d-done').hidden=r.done;$('d-vtp').hidden=r.done;$('d-undo').hidden=!r.done||!!r.sent;$('d-print').textContent=r.done?'In lại biên nhận':'In biên nhận';
+  $('d-done').hidden=r.done;$('d-vtp').textContent=r.vtp?`💳 Đã trả VTP ${r.vtp.slice(11)} ${r.vtp.slice(0,5)} · chép mã & mở lại`:'💳 Chép mã & mở ViettelPay Pro';$('d-undo').hidden=!r.done||!!r.sent;$('d-print').textContent=r.done?'In lại biên nhận':'In biên nhận';
   $('d-addr').value=r.addr||'';$('d-nav').disabled=!r.geo;$('d-loc').textContent=r.geo?'📍 Cập nhật vị trí nhà':'📍 Lưu vị trí nhà';
   $('d-apbox').hidden=r.done;$('d-apbox').open=!!r.appt;$('d-unappt').hidden=!r.appt;$('d-anote').value='';
   $('d-when').value=r.appt?r.appt.replace(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}:\d{2})$/,'$3-$2-$1T$4'):'';
@@ -264,15 +265,21 @@ const VTP_PKG='com.bplus.bankplusbccs';let VTP=null;
 function vtpOpen(r,el){if(!r)return;try{HAS&&Native.copy?Native.copy(r.code):navigator.clipboard&&navigator.clipboard.writeText(r.code)}catch(e){}
   if(!HAS||!Native.openApp){msg(el,`Đã chép mã ${r.code}. Mở ViettelPay Pro › Điện › dán mã.`,'okm');return}
   if(Native.openApp(VTP_PKG)!=='1'){msg(el,`Đã chép mã ${r.code}, nhưng máy chưa cài ViettelPay Pro.`);try{Native.open('https://play.google.com/store/apps/details?id='+VTP_PKG)}catch(e){}return}
-  VTP={code:r.code,t:Date.now(),from:el};ls.set('vtp',VTP)}
-function vtpAsk(){const b=$('vtp-bar');if(!VTP||!V||Date.now()-VTP.t>60*60e3){b.hidden=true;return}const r=V.rows.find(x=>x.code===VTP.code);if(!r||r.done){VTP=null;ls.set('vtp',null);b.hidden=true;return}
-  b.hidden=false;b.innerHTML=`<div>Vừa mở ViettelPay Pro trả mã <b>${esc(r.code.slice(0,-5))}<span style="color:var(--accent)">${esc(r.code.slice(-5))}</span></b>${r.name?' · '+esc(r.name):''}<br>Số tiền cần khớp: <b>${dots(r.amount)} đ</b>. Đã trả xong chưa?</div>
-    <div class="row"><button class="btn ok" id="vtp-yes">✓ Đã trả — báo đã thu</button><button class="btn ghost" id="vtp-no">Chưa / lỗi</button></div><button class="btn ghost" id="vtp-again" style="min-height:40px">Chép lại mã &amp; mở lại ViettelPay Pro</button>`;
+  VTP={code:r.code,ky:r.ky||(V&&V.ky),name:r.name||'',amount:r.amount!=null?r.amount:r.amt,t:Date.now(),from:el};ls.set('vtp',VTP)}
+function vtpAsk(){const b=$('vtp-bar');if(!VTP||!V||Date.now()-VTP.t>60*60e3){b.hidden=true;return}
+  const cur=V.rows.find(x=>x.code===VTP.code),r=cur||{code:VTP.code,name:VTP.name,amount:VTP.amount,done:true};
+  if(cur&&cur.vtp&&new Date(cur.vtp.replace(/(\d+)\/(\d+)\/(\d+) /,'$3-$2-$1T'))>=VTP.t-60e3){VTP=null;ls.set('vtp',null);b.hidden=true;return}
+  b.hidden=false;b.innerHTML=`<div>Vừa mở ViettelPay Pro trả mã <b>${esc(r.code.slice(0,-5))}<span style="color:var(--accent)">${esc(r.code.slice(-5))}</span></b>${r.name?' · '+esc(r.name):''}${r.done?' <span class="pill ok">đã thu</span>':''}<br>Số tiền cần khớp: <b>${dots(r.amount)} đ</b>. Đã trả xong chưa?</div>
+    <div class="row"><button class="btn ok" id="vtp-yes">${r.done?'✓ Đã trả xong':'✓ Đã trả — báo đã thu'}</button><button class="btn ghost" id="vtp-no">Chưa / lỗi</button></div><button class="btn ghost" id="vtp-again" style="min-height:40px">Chép lại mã &amp; mở lại ViettelPay Pro</button>`;
   $('vtp-no').onclick=()=>{VTP=null;ls.set('vtp',null);b.hidden=true};
-  $('vtp-again').onclick=()=>vtpOpen(r,'main-msg');
-  $('vtp-yes').onclick=async()=>{b.hidden=true;VTP=null;ls.set('vtp',null);
-    if(MODE==='route'&&!$('v-route').hidden&&RT){RTJ=r.code;rtRender();await rtDone(r);msg('rt-msg',`Đã ghi: ${r.code.slice(-5)} trả qua ViettelPay Pro · ${dots(r.amount)}.`,'okm')}
-    else{openItem(r.code);$('d-done').click()}}}
+  $('vtp-again').onclick=()=>vtpOpen(Object.assign({ky:VTP.ky},r),'main-msg');
+  $('vtp-yes').onclick=async()=>{const ky=VTP.ky||V.ky,wasDone=r.done,inRoute=MODE==='route'&&!$('v-route').hidden&&RT;b.hidden=true;VTP=null;ls.set('vtp',null);
+    let m=`Đã ghi: ${r.code.slice(-5)} trả qua ViettelPay Pro · ${dots(r.amount)}.`;
+    try{const v=await call('vtp',{pin:PIN,ky,code:r.code});if(v.ky===V.ky){V=v;ls.set('view',V)}if(!wasDone&&HAS&&Native.unschedule)Native.unschedule(r.code)}
+    catch(e){if(!wasDone&&/kết nối|mạng|lỗi \d/i.test(e.message)){Q.push({a:'done',ky,code:r.code,name:r.name,at:stamp(new Date())});ls.set('queue',Q);m+=' (mất mạng — đã lưu báo thu, ghi VTP sau)'}else{msg(inRoute?'rt-msg':'main-msg',e.message);return}}
+    render();if(inRoute){RTJ=null;rtRender();msg('rt-msg',m,'okm')}else{msg('main-msg',m,'okm');if($('sh-item')&&!$('sh-item').hidden&&CUR&&CUR.code===r.code)openItem(r.code)}
+    if(REP&&!$('sh-rep').hidden){try{REP=await call('report',{pin:PIN,limit:400});repRender()}catch(e){}}}}
+$('r-list').addEventListener('click',e=>{const b=e.target.closest('.vtb');if(!b)return;e.preventDefault();vtpOpen({code:b.dataset.c,ky:b.dataset.k,name:b.dataset.n,amt:+b.dataset.a},'r-msg')});
 VTP=ls.get('vtp',null);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(vtpAsk,300)});
 $('d-vtp').onclick=()=>vtpOpen(CUR,'d-msg');
@@ -363,13 +370,13 @@ function repQuick(q){const t=new Date();let f=new Date(t);if(q==='7')f.setDate(t
 function repRows(){if(!REP)return[];const f=$('r-from').value,t=$('r-to').value,mn=numIn($('r-min').value),mx=numIn($('r-max').value);
   const nq=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d'),q=nq($('r-q').value.trim());const out=[];
   REP.days.forEach(d=>{const di=dayIso(d.day);if(f&&di<f)return;if(t&&di>t)return;
-    d.items.forEach(x=>{if(mn!=null&&x[2]<mn)return;if(mx!=null&&x[2]>mx)return;if(q&&!(nq(x[0]).includes(q)||nq(x[1]).includes(q)||nq(x[4]).includes(q)))return;out.push({day:d.day,time:x[3],code:x[0],name:x[1],amt:x[2],addr:x[4]||'',ky:x[5]||'',sent:x[6]||''})})});
+    d.items.forEach(x=>{if(mn!=null&&x[2]<mn)return;if(mx!=null&&x[2]>mx)return;if(q&&!(nq(x[0]).includes(q)||nq(x[1]).includes(q)||nq(x[4]).includes(q)))return;out.push({day:d.day,time:x[3],code:x[0],name:x[1],amt:x[2],addr:x[4]||'',ky:x[5]||'',sent:x[6]||'',vtp:x[7]||''})})});
   return out}
 function repRender(){if(!REP)return;const rows=repRows(),by={};rows.forEach(r=>(by[r.day]=by[r.day]||[]).push(r));
   $('r-f-n').textContent=`Đang lọc · ${rows.length} hộ`;$('r-f').textContent=dots(rows.reduce((t,r)=>t+r.amt,0));
   const days=Object.keys(by);$('r-xls').disabled=$('r-share').disabled=!rows.length;
   const ns=rows.filter(r=>!r.sent&&r.amt>0);sendArm=0;$('r-send').disabled=!ns.length;$('r-send').textContent=ns.length?`📤 Gửi anh Sơn ${ns.length} mã chưa gửi · ${dots(ns.reduce((t,r)=>t+r.amt,0))}`:'📤 Gửi anh Sơn (không còn mã chưa gửi)';
-  $('r-list').innerHTML=days.length?days.map((d,i)=>{const it=by[d];return `<details class="day"${i?'':' open'}><summary><span>${esc(d)} · ${it.length} hộ</span><span style="font-family:var(--mono)">${dots(it.reduce((t,r)=>t+r.amt,0))}</span></summary><table>${it.map(x=>`<tr><td>${esc(x.time)}</td><td>${esc(x.code.slice(-5))} ${esc(x.name)}${x.sent?' <span class="pill ok" title="'+esc(x.sent)+'">đã gửi</span>':''}</td><td class="n">${dots(x.amt)}</td></tr>`).join('')}</table></details>`}).join(''):'<p class="muted">Không có hộ nào khớp bộ lọc.</p>'}
+  $('r-list').innerHTML=days.length?days.map((d,i)=>{const it=by[d];return `<details class="day"${i?'':' open'}><summary><span>${esc(d)} · ${it.length} hộ</span><span style="font-family:var(--mono)">${dots(it.reduce((t,r)=>t+r.amt,0))}</span></summary><table>${it.map(x=>`<tr><td>${esc(x.time)}</td><td>${esc(x.code.slice(-5))} ${esc(x.name)}${x.sent?' <span class="pill ok" title="'+esc(x.sent)+'">đã gửi</span>':''}${x.vtp?' <span class="pill vt" title="'+esc(x.vtp)+'">VTP</span>':''}</td><td class="n">${dots(x.amt)}</td><td><button class="vtb" data-c="${esc(x.code)}" data-k="${esc(x.ky)}" data-n="${esc(x.name)}" data-a="${x.amt}" title="Chép mã & mở ViettelPay Pro">💳</button></td></tr>`).join('')}</table></details>`}).join(''):'<p class="muted">Không có hộ nào khớp bộ lọc.</p>'}
 ['r-from','r-to','r-min','r-max','r-q'].forEach(id=>$(id).addEventListener('input',()=>{if(id==='r-from'||id==='r-to')document.querySelectorAll('#r-quick button').forEach(b=>b.setAttribute('aria-pressed','false'));repRender()}));
 ['r-min','r-max'].forEach(id=>$(id).addEventListener('change',()=>{const n=numIn($(id).value);$(id).value=n==null?'':dots(n)}));
 $('r-quick').onclick=e=>{const b=e.target.closest('button');if(b)repQuick(b.dataset.q)};
@@ -428,7 +435,9 @@ window.__openCode=c=>{if(V&&V.rows.find(r=>r.code===c)){document.querySelectorAl
 let RT=ls.get('rtCur',null),MODE=ls.get('mode','route');
 const today=()=>stamp(new Date()).slice(0,10);
 function rtState(t){const k='rt_'+today()+'_'+t;return{k,s:ls.get(k,{skip:[]})}}
-function rtRows(t){return V.rows.filter(r=>(r.route||'Chưa xếp tuyến')===t).sort((a,b)=>(a.ord||1e9)-(b.ord||1e9)||a.code.localeCompare(b.code))}
+const rtRev=t=>!!(ls.get('rtRev',{})||{})[t];
+function rtRows(t){const d=rtRev(t)?-1:1;return V.rows.filter(r=>(r.route||'Chưa xếp tuyến')===t).sort((a,b)=>d*((a.ord||1e9)-(b.ord||1e9)||a.code.localeCompare(b.code)))}
+$('rt-rev').onclick=()=>{if(!RT)return;const m=ls.get('rtRev',{})||{};m[RT]=!m[RT];ls.set('rtRev',m);RTJ=null;rtRender();msg('rt-msg',m[RT]?'Đã đổi: đi từ cuối tuyến về đầu tuyến.':'Đã đổi: đi từ đầu tuyến như sổ.','okm')};
 function rtList(){const m={};V.rows.forEach(r=>{const t=r.route||'Chưa xếp tuyến';(m[t]=m[t]||{t,n:0,d:0,left:0,sum:0}).n++;if(r.done)m[t].d++;else{m[t].left++;m[t].sum+=r.amount}});
   return Object.values(m).sort((a,b)=>a.t==='Chưa xếp tuyến'?1:b.t==='Chưa xếp tuyến'?-1:a.t.localeCompare(b.t,'vi',{numeric:true}))}
 let RTJ=null;
@@ -441,13 +450,13 @@ $('m-route').onclick=()=>{MODE='route';ls.set('mode',MODE);modeUI()};$('m-list')
 function rtRender(){if(!V)return;const L=rtList();if(RT&&!L.find(x=>x.t===RT))RT=null;$('rt-pick').hidden=!!RT;$('rt-run').hidden=!RT;
   if(!RT){$('rt-list').innerHTML=L.length?L.map(x=>`<button class="route" data-t="${esc(x.t)}"><div><b>${esc(x.t)}</b><div class="muted">Còn ${x.left}/${x.n} nhà · ${dots(x.sum)}</div><div class="bar2"><i style="width:${x.n?Math.round(x.d/x.n*100):0}%"></i></div></div><div style="font-size:22px">›</div></button>`).join(''):'<p class="muted">Chưa có nhà nào kỳ này.</p>';return}
   const rows=rtRows(RT),done=rows.filter(r=>r.done),nx=rtNext(RT),{s}=rtState(RT);
-  $('rt-name').textContent=RT;$('rt-prog').textContent=`Đã thu ${done.length}/${rows.length} nhà · ${dots(done.reduce((t,r)=>t+r.amount,0))}`;
+  $('rt-name').textContent=RT+(rtRev(RT)?' ⇅':'');$('rt-rev').textContent=rtRev(RT)?'⇅ Đi xuôi':'⇅ Đi ngược';$('rt-prog').textContent=`Đã thu ${done.length}/${rows.length} nhà · ${dots(done.reduce((t,r)=>t+r.amount,0))}`;
   if(!nx){nearUI(null);const ap=rows.filter(r=>!r.done&&r.appt),sk=rows.filter(r=>!r.done&&!r.appt);
     $('rt-card').innerHTML=`<div class="house" style="border-color:var(--ok)"><b style="font-size:20px">Xong tuyến ${esc(RT)} 🎉</b><div>Thu ${done.length} nhà · <b>${dots(done.reduce((t,r)=>t+r.amount,0))}</b></div>${ap.length?`<div>⏰ Hẹn: ${ap.map(r=>`${esc(r.code.slice(-5))} ${esc(r.name||'')} (${esc(r.appt.slice(11))} ${esc(r.appt.slice(0,5))})`).join(', ')}</div>`:''}${sk.length?`<div>Còn chưa thu: ${sk.length} nhà</div>`:''}<button class="btn ghost" id="rt-again">Xem lại nhà vắng</button></div>`;
     $('rt-again').onclick=()=>{const st=rtState(RT);ls.set(st.k,{skip:[]});rtRender()};return}
   const r=nx.r,idx=rows.indexOf(r)+1,ab=r.absent||0;
   nearUI(r);
-  $('rt-card').innerHTML=`<div class="house"><div class="ord">Nhà ${idx}/${rows.length}${nx.round===2?' · vòng 2 (nhà vắng)':nx.round==='near'?' · 📍 nhà gần anh':''}${(()=>{const h=geoOf(r);return h&&LAST&&Date.now()-LAST.t<2*60e3?` · cách ~${fmtM(distM(LAST,h))}`:''})()}${ab?` · <span class="pill ${ab>=2?'late':'ap'}">vắng ${ab} lần</span>`:''}${r.appt?` · <span class="pill ${apMs(r.appt)<Date.now()?'late':'ap'}">⏰ hẹn ${esc(r.appt.slice(11))}</span>`:''}</div>
+  $('rt-card').innerHTML=`<div class="house"><div class="ord">Nhà ${idx}/${rows.length}${r.ord?` · STT ${r.ord}`:''}${nx.round===2?' · vòng 2 (nhà vắng)':nx.round==='near'?' · 📍 nhà gần anh':''}${(()=>{const h=geoOf(r);return h&&LAST&&Date.now()-LAST.t<2*60e3?` · cách ~${fmtM(distM(LAST,h))}`:''})()}${ab?` · <span class="pill ${ab>=2?'late':'ap'}">vắng ${ab} lần</span>`:''}${r.appt?` · <span class="pill ${apMs(r.appt)<Date.now()?'late':'ap'}">⏰ hẹn ${esc(r.appt.slice(11))}</span>`:''}</div>
     <div class="code">${esc(r.code.slice(0,-5))}<span style="color:var(--accent)">${esc(r.code.slice(-5))}</span></div>
     ${r.name?`<div style="font-size:18px;font-weight:700">${esc(r.name)}</div>`:''}${r.addr?`<div class="addr">📍 ${esc(r.addr)}</div>`:''}
     <div class="amt">${dots(r.amount)} đ</div>

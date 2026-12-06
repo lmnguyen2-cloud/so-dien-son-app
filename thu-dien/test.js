@@ -75,4 +75,7 @@ r = call({ a: 'login', pin: '3333' }); eq(r.rows.find(x => x.code === 'PB1107000
 r = call({ a: 'report', pin: '3333' }); eq(r.days[0].items.filter(x => x[6]).length, 2, 'report sent');
 r = call({ a: 'inbox', key: KEY }); eq([r.lots.length, r.lots[0].lot, r.lots[0].rows.length, r.lots[0].agent, r.lots[0].recv], [1, LOT, 2, 'Hùng', ''], 'inbox');
 r = call({ a: 'inboxAck', key: KEY, lot: LOT }); eq(r.n, 2, 'ack'); r = call({ a: 'inbox', key: KEY }); eq([r.lots.length, !!r.lots[0].recv], [1, true], 'inbox after ack');
+r = call({ a: 'vtp', pin: '3333', ky: '02/2027', code: 'PB11070000101' }); eq([r.rows.find(x => x.code === 'PB11070000101').done, !!r.rows.find(x => x.code === 'PB11070000101').vtp], [true, true], 'vtp on done');
+r = call({ a: 'vtp', pin: '3333', ky: '02/2027', code: 'PB11070000103' }); eq([r.rows.find(x => x.code === 'PB11070000103').done, !!r.rows.find(x => x.code === 'PB11070000103').vtp], [true, true], 'vtp marks done');
+r = call({ a: 'report', pin: '3333' }); eq(r.days[0].items.filter(x => x[7]).length, 2, 'report vtp');
 console.log(ok ? 'TẤT CẢ OK' : 'CÓ LỖI'); process.exit(ok ? 0 : 1);
