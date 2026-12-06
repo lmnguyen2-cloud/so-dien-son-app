@@ -82,6 +82,8 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
   await p.evaluate(()=>{Object.defineProperty(document,'hidden',{value:false,configurable:true});document.dispatchEvent(new Event('visibilitychange'))});await p.waitForTimeout(400);console.log('quay lại:',await T('#vtp-bar'));
   await p.click('#vtp-no');console.log('chưa trả → bar',await p.$eval('#vtp-bar',e=>e.hidden));
   await p.evaluate(()=>window.__noVtp=true);await p.click('#rt-vtp');console.log('chưa cài:',await T('#rt-msg'),await p.evaluate(()=>window.__opened));await p.evaluate(()=>window.__noVtp=false);
+  await p.click('#rt-skip');await p.click('#rt-skbox .chips2 button');await p.waitForTimeout(200);console.log('không thu →',await T('#rt-card .code'),'|',await T('#rt-msg'));
+  await p.evaluate(()=>{const v=window.__srv({a:'login',pin:'1111'});window.__srv({a:'undo',pin:'1111',ky:v.ky,code:v.rows.find(r=>r.skip).code})});await p.click('#reload');await p.waitForTimeout(200);
   await p.click('#rt-absent');await p.waitForTimeout(150);console.log('vắng →',await T('#rt-card .code'),'|',await T('#rt-msg'));
   await p.click('#rt-appt');await p.click('#rt-apbox button[data-d="1"]');await p.waitForTimeout(150);console.log('hẹn →',await T('#rt-card .ord'),await T('#rt-card .code'),'|',await T('#rt-msg'),'| alarms',JSON.stringify(await p.evaluate(()=>Object.keys(window.Native._al))));
   await p.click('#rt-done');await p.waitForTimeout(150);console.log('vòng 2 thu xong →',await T('#rt-card'));

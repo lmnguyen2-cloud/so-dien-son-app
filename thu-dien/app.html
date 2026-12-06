@@ -91,7 +91,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
     <div id="queue-msg"></div>
     <div class="bar">
       <input id="q" placeholder="Tìm mã KH (vài số cuối), tên hoặc địa chỉ" autocomplete="off" inputmode="search">
-      <div class="seg" id="flt"><button data-f="left" aria-pressed="true">Chưa thu</button><button data-f="appt">Hẹn</button><button data-f="done">Đã thu</button><button data-f="all">Tất cả</button></div>
+      <div class="seg" id="flt"><button data-f="left" aria-pressed="true">Chưa thu</button><button data-f="appt">Hẹn</button><button data-f="done">Đã thu</button><button data-f="skip">Không thu</button><button data-f="all">Tất cả</button></div>
     </div>
     <div class="list" id="list"></div>
     </div>
@@ -115,6 +115,8 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
   <canvas id="rc" width="384" height="600"></canvas>
   <button class="btn vtp" id="d-vtp">💳 Chép mã &amp; mở ViettelPay Pro</button>
   <div class="row"><button class="btn ghost" id="d-print">In biên nhận</button><button class="btn ok" id="d-done">Báo đã thu</button></div>
+  <button class="btn ghost" id="d-skip">🚫 Không thu</button>
+  <div id="d-skbox" hidden style="display:grid;gap:8px"></div>
   <button class="btn bad" id="d-undo" hidden>Hủy đã thu</button>
   <div id="d-msg"></div>
 </div></div>
@@ -184,21 +186,21 @@ let Q=ls.get('queue',[]); // thao tác chưa gửi được (mất sóng)
 function applyQueue(v){if(!v)return v;Q.forEach(o=>{const r=v.rows.find(x=>x.code===o.code&&v.ky===o.ky);if(!r)return;if(o.a==='done'){r.done=true;r.at=r.at||o.at;r.q=1;if(o.name&&!r.name)r.name=o.name}else if(o.a==='undo'){r.done=false;r.at='';r.q=1}});return v}
 function render(){if(!V)return;applyQueue(V);
   $('who').textContent=V.agent.name;$('ky').textContent=V.ky||'—';
-  const L=V.rows.filter(r=>!r.done),D=V.rows.filter(r=>r.done);
+  const L=V.rows.filter(r=>!r.done&&!r.skip),D=V.rows.filter(r=>r.done);
   $('s-left-n').textContent=`Chưa thu · ${L.length} hộ`;$('s-left').textContent=dots(L.reduce((t,r)=>t+r.amount,0));
   $('s-done-n').textContent=`Đã thu · ${D.length} hộ`;$('s-done').textContent=dots(D.reduce((t,r)=>t+r.amount,0));
   document.querySelectorAll('#flt button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.f===F)));
   const q=$('q').value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
   const nq=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
-  let rs=V.rows.filter(r=>F==='all'||(F==='appt'?(!r.done&&r.appt):(F==='done')===r.done));
+  let rs=V.rows.filter(r=>F==='all'||(F==='appt'?(!r.done&&!r.skip&&r.appt):F==='done'?r.done:F==='skip'?r.skip:(!r.done&&!r.skip)));
   if(q)rs=rs.filter(r=>r.code.toLowerCase().includes(q)||nq(r.name).includes(q)||nq(r.addr).includes(q));
   rs.sort((a,b)=>F==='done'?String(b.at).localeCompare(String(a.at)):F==='appt'?apMs(a.appt)-apMs(b.appt):(a.ord||1e9)-(b.ord||1e9)||a.code.localeCompare(b.code));
-  const nAp=V.rows.filter(r=>!r.done&&r.appt).length,now=Date.now();document.querySelector('#flt button[data-f=appt]').textContent='Hẹn'+(nAp?` (${nAp})`:'');
+  const nSk=V.rows.filter(r=>r.skip).length;document.querySelector('#flt button[data-f=skip]').textContent='Không thu'+(nSk?` (${nSk})`:'');const nAp=V.rows.filter(r=>!r.done&&!r.skip&&r.appt).length,now=Date.now();document.querySelector('#flt button[data-f=appt]').textContent='Hẹn'+(nAp?` (${nAp})`:'');
   /* nhóm theo tuyến (thứ tự tuyến = STT nhỏ nhất trong tuyến) */
   const rk=r=>r.route||'Chưa xếp tuyến',G={},mo={};rs.forEach(r=>{const k=rk(r);(G[k]=G[k]||[]).push(r);mo[k]=Math.min(mo[k]??1e9,r.ord||1e9)});
   const gk=Object.keys(G).sort((a,b)=>(a==='Chưa xếp tuyến')-(b==='Chưa xếp tuyến')||mo[a]-mo[b]||a.localeCompare(b,'vi',{numeric:true}));
   const item=r=>{const ap=!r.done&&r.appt?`<span class="pill ${apMs(r.appt)<now?'late':'ap'}">⏰ ${esc(r.appt.slice(0,5))} ${esc(r.appt.slice(11))}</span> `:'';
-    return `<button class="item${r.done?' done':''}" data-c="${esc(r.code)}"><div><div class="c">${esc(r.code.slice(0,-5))}<b>${esc(r.code.slice(-5))}</b>${r.geo?' <span class="pill geo">📍</span>':''}</div><div class="n">${ap}${r.name?esc(r.name):'&nbsp;'}${r.addr?' · '+esc(r.addr):''}${r.done?` · <span class="pill${r.q?' q':''}">${r.q?'chờ gửi':'đã thu'}</span>`:''}</div></div><div class="a">${dots(r.amount)}</div></button>`};
+    return `<button class="item${r.done||r.skip?' done':''}" data-c="${esc(r.code)}"><div><div class="c">${esc(r.code.slice(0,-5))}<b>${esc(r.code.slice(-5))}</b>${r.geo?' <span class="pill geo">📍</span>':''}</div><div class="n">${ap}${r.name?esc(r.name):'&nbsp;'}${r.addr?' · '+esc(r.addr):''}${r.done?` · <span class="pill${r.q?' q':''}">${r.q?'chờ gửi':'đã thu'}</span>`:''}${r.skip?` · <span class="pill late">không thu</span>`:''}</div></div><div class="a">${dots(r.amount)}</div></button>`};
   $('list').innerHTML=rs.length?gk.map(k=>{const g=G[k];return (gk.length>1||k!=='Chưa xếp tuyến')?`<div class="rt-h"><span><b>${esc(k)}</b> · ${g.length} hộ · ${dots(g.reduce((t,r)=>t+r.amount,0))}</span>${k!=='Chưa xếp tuyến'?`<button class="rt-go" data-t="${esc(k)}">🧭 Đi tuyến</button>`:''}</div>`+g.map(item).join(''):g.map(item).join('')}).join('')
     :`<p class="muted">${V.rows.length?'Không có hộ nào khớp.':'Chưa có danh sách kỳ này — anh Sơn sẽ gửi đầu tháng.'}</p>`;
   $('paid-note').textContent=V.hiddenPaid?`Đã ẩn ${V.hiddenPaid} mã khách đã thanh toán (theo sổ tổng của anh Sơn).`:'';
@@ -255,7 +257,7 @@ function openItem(code){const r=V.rows.find(x=>x.code===code);if(!r)return;CUR=r
   $('d-code').textContent=r.code;$('d-amt').textContent=dots(r.amount)+' đ';$('d-words').textContent=docSo(r.amount);
   $('d-name').value=r.name||'';drawReceipt(r,r.name);
   $('d-state').innerHTML=r.done?`<div class="msg okm">Đã thu lúc ${esc(r.at||'')}${r.q?' — chờ gửi lên máy chủ':''}</div>`:'';
-  $('d-done').hidden=r.done;$('d-vtp').textContent=r.vtp?`💳 Đã trả VTP ${r.vtp.slice(11)} ${r.vtp.slice(0,5)} · chép mã & mở lại`:'💳 Chép mã & mở ViettelPay Pro';$('d-undo').hidden=!r.done||!!r.sent;$('d-print').textContent=r.done?'In lại biên nhận':'In biên nhận';
+  $('d-done').hidden=r.done;$('d-vtp').textContent=r.vtp?`💳 Đã trả VTP ${r.vtp.slice(11)} ${r.vtp.slice(0,5)} · chép mã & mở lại`:'💳 Chép mã & mở ViettelPay Pro';$('d-undo').hidden=!(r.done||r.skip)||!!r.sent;$('d-undo').textContent=r.skip?'Bỏ "Không thu" (thu lại)':'Hủy đã thu';$('d-skip').hidden=r.done||r.skip;$('d-skbox').hidden=true;$('d-print').textContent=r.done?'In lại biên nhận':'In biên nhận';
   $('d-addr').value=r.addr||'';$('d-nav').disabled=!r.geo;$('d-loc').textContent=r.geo?'📍 Cập nhật vị trí nhà':'📍 Lưu vị trí nhà';
   $('d-apbox').hidden=r.done;$('d-apbox').open=!!r.appt;$('d-unappt').hidden=!r.appt;$('d-anote').value='';
   $('d-when').value=r.appt?r.appt.replace(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}:\d{2})$/,'$3-$2-$1T$4'):'';
@@ -266,6 +268,14 @@ $('list').onclick=e=>{const g=e.target.closest('.rt-go');if(g){RT=g.dataset.t;RT
 $('d-print').onclick=async()=>{if(!CUR)return;const png=drawReceipt(CUR,$('d-name').value.trim());$('d-print').disabled=true;msg('d-msg','Đang in…','okm');
   const r0=CUR;autoGeo(r0,null).then(()=>{if(CUR===r0||CUR&&CUR.code===r0.code)openItem(r0.code)});try{await printPng(png,+ls.get('copies',1));msg('d-msg',CUR.done?'Đã in lại.':'Đã in. Thu tiền xong bấm "Báo đã thu".','okm')}catch(e){msg('d-msg',e.message)}finally{$('d-print').disabled=false}};
 /* ---------- ViettelPay Pro: chép mã + mở app, quay lại hỏi đã trả chưa ---------- */
+/* ---------- Không thu ---------- */
+const SK_WHY=['Đã đóng chỗ khác','Nhà bỏ trống / dời đi','Khách không đồng ý','Cước sai / đang khiếu nại'];
+function skipBox(id,r,el){const b=$(id);if(!r)return;if(!b.hidden){b.hidden=true;return}b.hidden=false;
+  b.innerHTML=`<div class="chips2">${SK_WHY.map(w=>`<button data-w="${esc(w)}">${esc(w)}</button>`).join('')}</div><div class="row"><input id="${id}-t" placeholder="Lý do khác…"><button class="btn bad" id="${id}-ok" style="flex:0 0 auto">Không thu</button></div>`;
+  const go=async why=>{b.hidden=true;try{V=await call('skip',{pin:PIN,ky:V.ky,code:r.code,reason:why});ls.set('view',V);if(HAS&&Native.unschedule)Native.unschedule(r.code)}catch(e){msg(el,e.message);return}
+    RTJ=null;render();if(el==='rt-msg')rtRender();else openItem(r.code);msg(el,`Đã ghi: ${r.code.slice(-5)} không thu${why?' — '+why:''}.`,'okm')};
+  b.querySelector('.chips2').onclick=e=>{const x=e.target.closest('button');if(x)go(x.dataset.w)};
+  $(id+'-ok').onclick=()=>go($(id+'-t').value.trim())}
 const VTP_PKG='com.bplus.bankplusbccs';let VTP=null;
 function vtpOpen(r,el){if(!r)return;try{HAS&&Native.copy?Native.copy(r.code):navigator.clipboard&&navigator.clipboard.writeText(r.code)}catch(e){}
   if(!HAS||!Native.openApp){msg(el,`Đã chép mã ${r.code}. Mở ViettelPay Pro › Điện › dán mã.`,'okm');return}
@@ -295,7 +305,8 @@ $('d-done').onclick=async()=>{if(!CUR)return;const r=CUR,name=$('d-name').value.
   catch(e){if(/kết nối|mạng|lỗi \d/i.test(e.message)){Q.push({a:'done',ky:V.ky,code:r.code,name,at,lat:g&&g.lat,lng:g&&g.lng});ls.set('queue',Q);m='Mất mạng — đã lưu trên máy, app tự gửi khi có mạng.'}else{msg('d-msg',e.message);$('d-done').disabled=false;return}}
   $('d-done').disabled=false;render();openItem(r.code);msg('d-msg',m,'okm')};
 let armUndo=0;
-$('d-undo').onclick=async()=>{if(!CUR)return;if(!armUndo){armUndo=1;setTimeout(()=>armUndo=0,8000);msg('d-msg','Hủy "đã thu" mã này? Bấm lần nữa để xác nhận.','err');return}armUndo=0;const r=CUR;
+$('d-skip').onclick=()=>skipBox('d-skbox',CUR,'d-msg');
+$('d-undo').onclick=async()=>{if(!CUR)return;if(!armUndo){armUndo=1;setTimeout(()=>armUndo=0,8000);msg('d-msg',CUR.skip?'Bỏ "Không thu", đưa mã về chưa thu? Bấm lần nữa để xác nhận.':'Hủy "đã thu" mã này? Bấm lần nữa để xác nhận.','err');return}armUndo=0;const r=CUR;
   let m='Đã hủy.';
   try{V=await call('undo',{pin:PIN,ky:V.ky,code:r.code});ls.set('view',V)}
   catch(e){if(/kết nối|mạng|lỗi \d/i.test(e.message)){Q.push({a:'undo',ky:V.ky,code:r.code});ls.set('queue',Q);m='Mất mạng — đã lưu, tự gửi khi có mạng.'}else{msg('d-msg',e.message);return}}
@@ -443,11 +454,11 @@ function rtState(t){const k='rt_'+today()+'_'+t;return{k,s:ls.get(k,{skip:[]})}}
 const rtRev=t=>!!(ls.get('rtRev',{})||{})[t];
 function rtRows(t){const d=rtRev(t)?-1:1;return V.rows.filter(r=>(r.route||'Chưa xếp tuyến')===t).sort((a,b)=>d*((a.ord||1e9)-(b.ord||1e9)||a.code.localeCompare(b.code)))}
 $('rt-rev').onclick=()=>{if(!RT)return;const m=ls.get('rtRev',{})||{};m[RT]=!m[RT];ls.set('rtRev',m);RTJ=null;rtRender();msg('rt-msg',m[RT]?'Đã đổi: đi từ cuối tuyến về đầu tuyến.':'Đã đổi: đi từ đầu tuyến như sổ.','okm')};
-function rtList(){const m={};V.rows.forEach(r=>{const t=r.route||'Chưa xếp tuyến';(m[t]=m[t]||{t,n:0,d:0,left:0,sum:0}).n++;if(r.done)m[t].d++;else{m[t].left++;m[t].sum+=r.amount}});
+function rtList(){const m={};V.rows.forEach(r=>{const t=r.route||'Chưa xếp tuyến';(m[t]=m[t]||{t,n:0,d:0,left:0,sum:0}).n++;if(r.done||r.skip)m[t].d++;else{m[t].left++;m[t].sum+=r.amount}});
   return Object.values(m).sort((a,b)=>a.t==='Chưa xếp tuyến'?1:b.t==='Chưa xếp tuyến'?-1:a.t.localeCompare(b.t,'vi',{numeric:true}))}
 let RTJ=null;
 function rtNext(t){const rows=rtRows(t),{s}=rtState(t),now=Date.now();if(RTJ){const j=rows.find(r=>r.code===RTJ&&!r.done);if(j)return{r:j,round:'near'};RTJ=null}
-  const due=r=>!r.done&&!(r.appt&&apMs(r.appt)>now);
+  const due=r=>!r.done&&!r.skip&&!(r.appt&&apMs(r.appt)>now);
   let c=rows.find(r=>due(r)&&!s.skip.includes(r.code));if(c)return{r:c,round:1};
   c=s.skip.map(code=>rows.find(r=>r.code===code)).find(r=>r&&due(r));return c?{r:c,round:2}:null}
 function modeUI(){if(MODE==='route'&&RT)nearStart();$('v-route').hidden=MODE!=='route';$('v-list').hidden=MODE==='route';$('m-route').className='btn'+(MODE==='route'?'':' ghost');$('m-list').className='btn'+(MODE==='route'?' ghost':'');if(MODE==='route')rtRender()}
@@ -456,8 +467,8 @@ function rtRender(){if(!V)return;const L=rtList();if(RT&&!L.find(x=>x.t===RT))RT
   if(!RT){$('rt-list').innerHTML=L.length?L.map(x=>`<button class="route" data-t="${esc(x.t)}"><div><b>${esc(x.t)}</b><div class="muted">Còn ${x.left}/${x.n} nhà · ${dots(x.sum)}</div><div class="bar2"><i style="width:${x.n?Math.round(x.d/x.n*100):0}%"></i></div></div><div style="font-size:22px">›</div></button>`).join(''):'<p class="muted">Chưa có nhà nào kỳ này.</p>';return}
   const rows=rtRows(RT),done=rows.filter(r=>r.done),nx=rtNext(RT),{s}=rtState(RT);
   $('rt-name').textContent=RT+(rtRev(RT)?' ⇅':'');$('rt-rev').textContent=rtRev(RT)?'⇅ Đi xuôi':'⇅ Đi ngược';$('rt-prog').textContent=`Đã thu ${done.length}/${rows.length} nhà · ${dots(done.reduce((t,r)=>t+r.amount,0))}`;
-  if(!nx){nearUI(null);const ap=rows.filter(r=>!r.done&&r.appt),sk=rows.filter(r=>!r.done&&!r.appt);
-    $('rt-card').innerHTML=`<div class="house" style="border-color:var(--ok)"><b style="font-size:20px">Xong tuyến ${esc(RT)} 🎉</b><div>Thu ${done.length} nhà · <b>${dots(done.reduce((t,r)=>t+r.amount,0))}</b></div>${ap.length?`<div>⏰ Hẹn: ${ap.map(r=>`${esc(r.code.slice(-5))} ${esc(r.name||'')} (${esc(r.appt.slice(11))} ${esc(r.appt.slice(0,5))})`).join(', ')}</div>`:''}${sk.length?`<div>Còn chưa thu: ${sk.length} nhà</div>`:''}<button class="btn ghost" id="rt-again">Xem lại nhà vắng</button></div>`;
+  if(!nx){nearUI(null);const ap=rows.filter(r=>!r.done&&!r.skip&&r.appt),sk=rows.filter(r=>!r.done&&!r.skip&&!r.appt),ks=rows.filter(r=>r.skip);
+    $('rt-card').innerHTML=`<div class="house" style="border-color:var(--ok)"><b style="font-size:20px">Xong tuyến ${esc(RT)} 🎉</b><div>Thu ${done.length} nhà · <b>${dots(done.reduce((t,r)=>t+r.amount,0))}</b></div>${ap.length?`<div>⏰ Hẹn: ${ap.map(r=>`${esc(r.code.slice(-5))} ${esc(r.name||'')} (${esc(r.appt.slice(11))} ${esc(r.appt.slice(0,5))})`).join(', ')}</div>`:''}${sk.length?`<div>Còn chưa thu: ${sk.length} nhà</div>`:''}${ks.length?`<div>🚫 Không thu: ${ks.map(r=>esc(r.code.slice(-5))).join(', ')}</div>`:''}<button class="btn ghost" id="rt-again">Xem lại nhà vắng</button></div>`;
     $('rt-again').onclick=()=>{const st=rtState(RT);ls.set(st.k,{skip:[]});rtRender()};return}
   const r=nx.r,idx=rows.indexOf(r)+1,ab=r.absent||0;
   nearUI(r);
@@ -469,6 +480,8 @@ function rtRender(){if(!V)return;const L=rtList();if(RT&&!L.find(x=>x.t===RT))RT
     <button class="btn vtp" id="rt-vtp">💳 Chép mã &amp; mở ViettelPay Pro</button>
     <button class="btn ok big" id="rt-done">✓ Đã thu — sang nhà kế</button>
     <div class="row"><button class="btn bad" id="rt-absent">Vắng nhà</button><button class="btn ghost" id="rt-appt">⏰ Hẹn lần sau</button></div>
+    <button class="btn ghost" id="rt-skip" style="min-height:42px">🚫 Không thu nhà này</button>
+    <div id="rt-skbox" hidden style="display:grid;gap:8px"></div>
     <div id="rt-apbox" hidden style="display:grid;gap:8px"><div class="chips2"><button data-h="1">+1 giờ</button><button data-t="17">17h</button><button data-t="19">19h tối</button><button data-d="1">Sáng mai</button><button data-d="2">Ngày mốt</button></div>
       <div class="row"><input type="datetime-local" id="rt-when"><button class="btn" id="rt-apsave" style="flex:0 0 auto">Lưu hẹn</button></div></div>
     <button class="btn ghost" id="rt-more" style="min-height:40px">Lưu vị trí nhà · ghi tên / địa chỉ…</button>
@@ -478,6 +491,7 @@ function rtRender(){if(!V)return;const L=rtList();if(RT&&!L.find(x=>x.t===RT))RT
   $('rt-done').onclick=()=>rtDone(r);
   $('rt-vtp').onclick=()=>vtpOpen(r,'rt-msg');
   $('rt-absent').onclick=()=>rtAbsent(r);
+  $('rt-skip').onclick=()=>skipBox('rt-skbox',r,'rt-msg');
   $('rt-appt').onclick=()=>{$('rt-apbox').hidden=!$('rt-apbox').hidden};
   $('rt-apbox').querySelector('.chips2').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=new Date();
     if(b.dataset.h)d.setTime(d.getTime()+ +b.dataset.h*3600e3);else if(b.dataset.t){d.setHours(+b.dataset.t,0,0,0);if(d<new Date())d.setDate(d.getDate()+1)}else{d.setDate(d.getDate()+ +b.dataset.d);d.setHours(8,0,0,0)}
@@ -486,7 +500,7 @@ function rtRender(){if(!V)return;const L=rtList();if(RT&&!L.find(x=>x.t===RT))RT
   $('rt-more').onclick=()=>openItem(r.code)}
 const fmtM=m=>m<1000?Math.round(m/5)*5+' m':(m/1000).toFixed(1).replace('.',',')+' km';
 function nearList(){if(!V||!LAST||Date.now()-LAST.t>2*60e3)return[];const lim=Math.max(40,Math.min(80,(LAST.acc||20)+20)),now=Date.now();
-  return V.rows.filter(r=>!r.done&&!(r.appt&&apMs(r.appt)>now)).map(r=>{const h=geoOf(r);return h?{r,d:distM(LAST,h)}:null}).filter(x=>x&&x.d<=lim).sort((a,b)=>a.d-b.d)}
+  return V.rows.filter(r=>!r.done&&!r.skip&&!(r.appt&&apMs(r.appt)>now)).map(r=>{const h=geoOf(r);return h?{r,d:distM(LAST,h)}:null}).filter(x=>x&&x.d<=lim).sort((a,b)=>a.d-b.d)}
 function nearUI(cur){const el=$('rt-near');if(!el)return;const L=nearList().filter(x=>!cur||x.r.code!==cur.code).slice(0,3);
   el.hidden=!L.length;el.innerHTML=L.map(x=>{const t=x.r.route||'Chưa xếp tuyến',rows=rtRows(t),i=rows.indexOf(x.r)+1;
     return `<button class="near" data-c="${esc(x.r.code)}" data-t="${esc(t)}"><span>📍 Gần anh ${fmtM(x.d)}: <b>${esc(x.r.code.slice(-5))}</b>${x.r.name?' '+esc(x.r.name):''} · ${dots(x.r.amount)}<br><span class="muted">${t===RT?'Nhà '+i+'/'+rows.length:esc(t)+' · nhà '+i}</span></span><b>Thu nhà này ›</b></button>`}).join('')}

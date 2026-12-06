@@ -90,4 +90,6 @@ r = call({ a: 'push', key: KEY, src: 'HUNG', ky: '03/2027', rows: [['PB110700001
 r = call({ a: 'done', pin: '3333', ky: '03/2027', code: 'PB11070000101' });
 r = call({ a: 'newKy', key: KEY, ky: '04/2027' }); eq(r.done.HUNG, 3, 'newKy');
 r = call({ a: 'login', pin: '3333' }); eq([r.ky, r.rows.length], ['04/2027', 0], 'newKy cleared');
+r = call({ a: 'skip', pin: '2222', ky: '02/2027', code: 'PB11070000002', reason: 'Đóng chỗ khác' }); { const x = r.rows.find(y => y.code === 'PB11070000002'); eq([x.skip, x.done, x.note], [true, false, 'Không thu: Đóng chỗ khác'], 'skip'); }
+r = call({ a: 'undo', pin: '2222', ky: '02/2027', code: 'PB11070000002' }); { const x = r.rows.find(y => y.code === 'PB11070000002'); eq([x.skip, x.note], [false, ''], 'unskip'); }
 console.log(ok ? 'TẤT CẢ OK' : 'CÓ LỖI'); process.exit(ok ? 0 : 1);

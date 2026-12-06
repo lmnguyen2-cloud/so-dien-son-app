@@ -9,6 +9,7 @@ const P = PropertiesService.getScriptProperties();
 const TZ = 'Asia/Ho_Chi_Minh';
 const HEAD = ['Kỳ', 'Mã KH', 'Tên KH', 'Số tiền', 'Trạng thái', 'Giờ thu', 'Ghi chú', 'Địa chỉ', 'Tọa độ nhà', 'Hẹn', 'Nơi thu', 'Vắng', 'Gửi sổ', 'Trả VTP', 'Tuyến', 'Thứ tự'];
 const DONE = 'Đã thu';
+const SKIP = 'Không thu';
 const PAID = 'Đã TT (sổ)';   // sổ tổng tháng đã tính % (cột D + E) → cước về 0, app đại lý ẩn mã
 
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -107,7 +108,7 @@ function layout_(src, ky, keep) {
 function view_(a, ky) {
   const s = agentTab_(a.src), v = rows_(s); ky = ky || curKy_(v);
   const list = [], R = routes_(a.src);
-  v.forEach((r, i) => { if (kyTxt_(r[0]) === ky && String(r[1]).trim()) list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: +r[3] || 0, done: r[4] === DONE, paid: r[4] === PAID, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]), absent: +r[11] || 0, sent: String(r[12] || ''), vtp: tTxt_(r[13]) }); });
+  v.forEach((r, i) => { if (kyTxt_(r[0]) === ky && String(r[1]).trim()) list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: +r[3] || 0, done: r[4] === DONE, paid: r[4] === PAID, skip: r[4] === SKIP, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]), absent: +r[11] || 0, sent: String(r[12] || ''), vtp: tTxt_(r[13]) }); });
   for (let i = list.length - 1; i >= 0; i--) { const x = list[i]; if (!(x.amount > 0) && !x.done && !x.paid) list.splice(i, 1); }
   list.forEach(x => { const q = R[x.code.toUpperCase()]; if (q) { x.route = q.t; x.ord = q.o; if (!x.name && q.name) x.name = q.name; if (!x.addr && q.addr) x.addr = q.addr; } });
   return { agent: { name: a.name, src: a.src, phone: a.phone }, ky, rows: list };
@@ -158,12 +159,22 @@ const API = {
       if (String(x.r[9]).trim()) s.getRange(x.i, 10).setValue('');
       return view_(a, b.ky); });
   },
+  // đại lý báo không thu nhà này (kỳ này): trạng thái "Không thu" + lý do; "Hủy" (undo) để thu lại
+  skip(b) {
+    const a = agentByPin_(b.pin);
+    return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code);
+      if (x.r[4] === DONE || x.r[4] === PAID) throw new Error('Mã này đã thu rồi');
+      const why = String(b.reason || '').trim().slice(0, 80);
+      s.getRange(x.i, 5, 1, 3).setValues([[SKIP, now_(), 'Không thu' + (why ? ': ' + why : '')]]);
+      if (String(x.r[9]).trim()) s.getRange(x.i, 10).setValue('');
+      return view_(a, b.ky); });
+  },
   undo(b) {
     const a = agentByPin_(b.pin);
     return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code);
       if (String(x.r[12] || '').trim()) throw new Error('Mã đã gửi anh Sơn (' + x.r[12] + '), không hủy được — báo anh Sơn');
       s.getRange(x.i, 5, 1, 2).setValues([['', '']]);
-      s.getRange(x.i, 7).setValue(String(x.r[6] ? x.r[6] + ' · ' : '') + 'Hủy thu ' + now_());
+      s.getRange(x.i, 7).setValue(x.r[4] === SKIP ? '' : String(x.r[6] ? x.r[6] + ' · ' : '') + 'Hủy thu ' + now_());
       return view_(a, b.ky); });
   },
   setName(b) {
