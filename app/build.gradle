@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
   namespace 'vn.sodienson'
   compileSdk 34
-  defaultConfig { applicationId "vn.sodienson"; minSdk 26; targetSdk 34; versionCode 29; versionName "3.6" }
+  defaultConfig { applicationId "vn.sodienson"; minSdk 26; targetSdk 34; versionCode 30; versionName "3.7" }
   signingConfigs { sds { storeFile file('sds.keystore'); storePassword 'sodienson'; keyAlias 'sds'; keyPassword 'sodienson' } }
   buildTypes {
     debug { signingConfig signingConfigs.sds }

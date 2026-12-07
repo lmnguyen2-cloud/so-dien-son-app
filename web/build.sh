@@ -14,6 +14,14 @@ g=open('../apps-script/cau-noi-so-thang.gs').read()
 h=re.sub(r'(<pre class="msg" id="k-gs">)[\s\S]*?(</pre>)',lambda m:m.group(1)+html.escape(g)+m.group(2),h)
 open('so-dien-son.html','w').write(h)
 PY
+python3 - <<'PY'
+import re
+def ver(g): return re.search(r'versionName "([^"]+)"',open(g).read()).group(1)
+for f,g in (('so-dien-son.html','../app/build.gradle'),('../thu-dien/app.html','../thu/build.gradle')):
+  h=open(f).read(); v=ver(g)
+  h=re.sub(r'(<small class="ver">)[^<]*(</small>)',r'\g<1>'+v+r'\g<2>',h); h=re.sub(r'(<span class="ver2">)[^<]*(</span>)',r'\g<1>'+v+r'\g<2>',h)
+  open(f,'w').write(h)
+PY
 A=../app/src/main/assets
 { echo '<!doctype html><html lang="vi"><head><meta charset="utf-8">'; sed 's#^<style>#</head><body><style>#' so-dien-son.html; echo '</body></html>'; } > $A/index.html
 cp tram.min.js $A/tram.js; cp core.min.js $A/core.js
