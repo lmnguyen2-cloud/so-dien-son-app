@@ -39,6 +39,7 @@ function doPost(e) {
     if (b.action === 'rates') return out_(rates_());
     if (b.action === 'ratesSet') return out_(ratesSet_(b.rows || []));
     if (b.action === 'drafts') return out_(drafts_(b.name || ''));
+    if (b.action === 'unsettle') return out_(unsettle_(b.name, b.codes || []));
     if (b.action === 'undraft') return out_(undraft_(b.codes || []));
     if (b.action === 'ledger') return out_(ledger_());
     if (b.action === 'ledgerAdd') return out_(ledgerAdd_(b.rows || []));
@@ -152,6 +153,20 @@ function settle_(name, rows) {
       s.getRange(n, 7).setFormula('=C' + n + '*(E' + n + '-F' + n + ')').setNumberFormat('#,##0'); s.getRange(n, 1, 1, 4).setBackground('#c6efce'); s.getRange(n, 8).setValue('');
       done++; delete want[c]; });
     return { ok: true, name: book_().getName(), done: done, taken: taken, missing: Object.keys(want) };
+  } finally { lock.releaseLock(); }
+}
+function unsettle_(name, codes) {
+  name = strip_(name); if (!name) return { ok: false, err: 'Chưa có tên khách' };
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const s = sheet_(), v = s.getRange(1, 1, s.getLastRow(), 5).getValues(), idx = [], rows = [], notMine = [], amb = [], missing = [], tag = name + ' ' + stamp_();
+    [...new Set(codes.map(c => String(c).trim().toUpperCase()).filter(String))].forEach(t => {
+      const all = []; v.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (c && (c === t || (t.length < c.length && c.endsWith(t)))) all.push(i); });
+      const ok = all.filter(i => strip_(v[i][3]) === name && String(v[i][4]).trim() !== '');
+      if (ok.length === 1 && idx.indexOf(ok[0]) < 0) { idx.push(ok[0]); const r = v[ok[0]]; rows.push([String(r[1]).trim().toUpperCase(), +r[2] || 0, +r[4] || 0]); }
+      else if (ok.length > 1) amb.push(t); else if (all.length) notMine.push([t, String(v[all[0]][3]) || 'chưa chốt']); else missing.push(t); });
+    idx.forEach(i => { const n = i + 1; s.getRange(n, 4, 1, 2).setValues([['', '']]); s.getRange(n, 7, 1, 2).setValues([['', tag]]); s.getRange(n, 1, 1, 4).setBackground('#fff2b3'); });
+    return { ok: true, name: book_().getName(), done: idx.length, rows: rows, notMine: notMine, amb: amb, missing: missing };
   } finally { lock.releaseLock(); }
 }
 function ledgerSheet_() { const b = book_(); let s = b.getSheetByName('Cong no'); if (!s) { s = b.insertSheet('Cong no'); s.appendRow(['Ngày', 'Khách', 'Loại', 'Số tiền', 'Ghi chú']); } return s; }

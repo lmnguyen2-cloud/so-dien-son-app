@@ -85,7 +85,7 @@ body.kb .brand,body.kb #nhap-warn{display:none!important}
 
 <div class="wrap">
 <header>
-  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.7</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
+  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.8</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
   <nav role="tablist">
     <button role="tab" data-tab="lo" aria-selected="false" id="t-lo">Nhận lô</button>
     <button role="tab" data-tab="bank" aria-selected="true" id="t-bank">Bank khách</button>
@@ -243,8 +243,8 @@ body.kb .brand,body.kb #nhap-warn{display:none!important}
       <label>Khách (tên ở cột D)<input id="bs-name" list="dl-khach" autocomplete="off" placeholder="vd HT, PHUC"></label>
       <label>Lô (không bắt buộc)<input id="bs-lot" placeholder="vd HUY 20.11.26"></label>
     </div>
-    <div class="btns"><button class="btn" id="bs-load">Lấy mã chưa tính bank</button><button class="btn ghost" id="bs-nhap">Lấy đơn nháp</button><button class="btn ghost" id="bs-check">Check cước các mã này</button><button class="btn ghost" id="bs-settle">Gửi bank &amp; chốt</button><button class="btn ghost" id="bs-back" hidden>Trả về kho</button></div>
-    <p class="hint" id="bs-note">App lấy các mã có tên khách ở cột D mà chưa có % ở cột E. "Lấy đơn nháp" lấy các đơn đã gửi khách (cột H). Check cước để bỏ mã khách chưa đóng — những mã đó bấm "Trả về kho". "Gửi bank &amp; chốt" ghi cột D, E, công thức G, tô xanh và cộng vào Công nợ.</p>
+    <div class="btns"><button class="btn" id="bs-load">Lấy mã chưa tính bank</button><button class="btn ghost" id="bs-nhap">Lấy đơn nháp</button><button class="btn ghost" id="bs-check">Check cước các mã này</button><button class="btn ghost" id="bs-settle">Gửi bank &amp; chốt</button><button class="btn ghost" id="bs-back" hidden>Trả về kho</button><button class="btn ghost" id="bs-unsettle">↩ Hủy chốt</button></div>
+    <p class="hint" id="bs-note">App lấy các mã có tên khách ở cột D mà chưa có % ở cột E. "Lấy đơn nháp" lấy các đơn đã gửi khách (cột H). Check cước để bỏ mã khách chưa đóng — những mã đó bấm "Trả về kho". "Gửi bank &amp; chốt" ghi cột D, E, công thức G, tô xanh và cộng vào Công nợ. Chốt nhầm: dán các mã (5 số cuối cũng được) vào ô "Dán mã" dưới, chọn khách rồi bấm "↩ Hủy chốt" — mã về lại nháp của khách, trừ lại công nợ.</p>
   </div>
   <div class="card">
     <h2>Mã khách làm</h2>
@@ -397,6 +397,7 @@ function doPost(e) {
     if (b.action === &#x27;rates&#x27;) return out_(rates_());
     if (b.action === &#x27;ratesSet&#x27;) return out_(ratesSet_(b.rows || []));
     if (b.action === &#x27;drafts&#x27;) return out_(drafts_(b.name || &#x27;&#x27;));
+    if (b.action === &#x27;unsettle&#x27;) return out_(unsettle_(b.name, b.codes || []));
     if (b.action === &#x27;undraft&#x27;) return out_(undraft_(b.codes || []));
     if (b.action === &#x27;ledger&#x27;) return out_(ledger_());
     if (b.action === &#x27;ledgerAdd&#x27;) return out_(ledgerAdd_(b.rows || []));
@@ -510,6 +511,20 @@ function settle_(name, rows) {
       s.getRange(n, 7).setFormula(&#x27;=C&#x27; + n + &#x27;*(E&#x27; + n + &#x27;-F&#x27; + n + &#x27;)&#x27;).setNumberFormat(&#x27;#,##0&#x27;); s.getRange(n, 1, 1, 4).setBackground(&#x27;#c6efce&#x27;); s.getRange(n, 8).setValue(&#x27;&#x27;);
       done++; delete want[c]; });
     return { ok: true, name: book_().getName(), done: done, taken: taken, missing: Object.keys(want) };
+  } finally { lock.releaseLock(); }
+}
+function unsettle_(name, codes) {
+  name = strip_(name); if (!name) return { ok: false, err: &#x27;Chưa có tên khách&#x27; };
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const s = sheet_(), v = s.getRange(1, 1, s.getLastRow(), 5).getValues(), idx = [], rows = [], notMine = [], amb = [], missing = [], tag = name + &#x27; &#x27; + stamp_();
+    [...new Set(codes.map(c =&gt; String(c).trim().toUpperCase()).filter(String))].forEach(t =&gt; {
+      const all = []; v.forEach((r, i) =&gt; { const c = String(r[1]).trim().toUpperCase(); if (c &amp;&amp; (c === t || (t.length &lt; c.length &amp;&amp; c.endsWith(t)))) all.push(i); });
+      const ok = all.filter(i =&gt; strip_(v[i][3]) === name &amp;&amp; String(v[i][4]).trim() !== &#x27;&#x27;);
+      if (ok.length === 1 &amp;&amp; idx.indexOf(ok[0]) &lt; 0) { idx.push(ok[0]); const r = v[ok[0]]; rows.push([String(r[1]).trim().toUpperCase(), +r[2] || 0, +r[4] || 0]); }
+      else if (ok.length &gt; 1) amb.push(t); else if (all.length) notMine.push([t, String(v[all[0]][3]) || &#x27;chưa chốt&#x27;]); else missing.push(t); });
+    idx.forEach(i =&gt; { const n = i + 1; s.getRange(n, 4, 1, 2).setValues([[&#x27;&#x27;, &#x27;&#x27;]]); s.getRange(n, 7, 1, 2).setValues([[&#x27;&#x27;, tag]]); s.getRange(n, 1, 1, 4).setBackground(&#x27;#fff2b3&#x27;); });
+    return { ok: true, name: book_().getName(), done: idx.length, rows: rows, notMine: notMine, amb: amb, missing: missing };
   } finally { lock.releaseLock(); }
 }
 function ledgerSheet_() { const b = book_(); let s = b.getSheetByName(&#x27;Cong no&#x27;); if (!s) { s = b.insertSheet(&#x27;Cong no&#x27;); s.appendRow([&#x27;Ngày&#x27;, &#x27;Khách&#x27;, &#x27;Loại&#x27;, &#x27;Số tiền&#x27;, &#x27;Ghi chú&#x27;]); } return s; }
@@ -1539,6 +1554,17 @@ Object.assign(GS,{
       await gfetch('POST',SH+id+':batchUpdate',{requests:reqs});
       await gfetch('POST',SH+id+'/values:batchUpdate',{valueInputOption:'RAW',data:rowsIdx.map(i=>({range:`'${m.tab}'!H${i+1}`,values:[['']]}))})}
     return{ok:true,name:m.name,done:rowsIdx.length,taken,missing:Object.keys(want)}},
+  // Hủy chốt: mã đã chốt bank (D = khách, có E) → về lại nháp của khách đó (xóa D/E/G, H = tên + giờ, giữ I, tô vàng)
+  async unsettle(id,b){const name=Calc.strip(b.name);if(!name)throw new Error('Chưa có tên khách');const m=await gMeta(id),v=await gVals(id,m,'A1:E');
+    const toks=[...new Set((b.codes||[]).map(c=>String(c).trim().toUpperCase()).filter(Boolean))],idx=[],rows=[],notMine=[],amb=[],missing=[];
+    toks.forEach(t=>{const all=[];v.forEach((r,i)=>{const c=String(r[1]||'').trim().toUpperCase();if(c&&(c===t||(t.length<c.length&&c.endsWith(t))))all.push(i)});
+      const ok=all.filter(i=>Calc.strip(v[i][3])===name&&String(v[i][4]??'').trim()!=='');
+      if(ok.length===1&&!idx.includes(ok[0])){idx.push(ok[0]);const r=v[ok[0]];rows.push([String(r[1]).trim().toUpperCase(),+r[2]||0,+r[4]||0])}
+      else if(ok.length>1)amb.push(t);else if(all.length)notMine.push([t,String(v[all[0]][3]||'')||'chưa chốt']);else missing.push(t)});
+    if(idx.length){const tag=name+' '+nhapStamp();
+      await gfetch('POST',SH+id+'/values:batchUpdate',{valueInputOption:'RAW',data:idx.flatMap(i=>[{range:`'${m.tab}'!D${i+1}:E${i+1}`,values:[['','']]},{range:`'${m.tab}'!G${i+1}:H${i+1}`,values:[['',tag]]}])});
+      await gfetch('POST',SH+id+':batchUpdate',{requests:idx.map(i=>({repeatCell:{range:{sheetId:m.sid,startRowIndex:i,endRowIndex:i+1,startColumnIndex:0,endColumnIndex:4},cell:{userEnteredFormat:{backgroundColor:{red:1,green:.95,blue:.7}}},fields:'userEnteredFormat.backgroundColor'}}))})}
+    return{ok:true,name:m.name,done:idx.length,rows,notMine,amb,missing}},
   async ledger(id){const t=await gLedgerTab(id);const j=await gfetch('GET',SH+id+'/values/'+encodeURIComponent(`'${LEDGER}'!A2:E`)+'?valueRenderOption=UNFORMATTED_VALUE');return{ok:true,name:t.name,rows:j.values||[]}},
   async draft(id,b){const name=Calc.strip(b.name);if(!name)throw new Error('Chưa có tên khách');const m=await gMeta(id),v=await gVals(id,m,'A1:H');
     const want=new Set((b.codes||[]).map(c=>String(c).trim().toUpperCase())),tag=name+' '+nhapStamp(),data=[],idx=[],taken=[];
@@ -1639,7 +1665,20 @@ window.bankChkDone=R=>{if(R.stop&&!R.rows.length){$('bs-note').textContent=R.sto
     return P?l.replace(/(\b[A-Z]{2}\d{8,14}\b\D+)([\d.,]{4,})/i,(x,a)=>a+Calc.dots(P.paid)):l});$('b-in').value=keep.join('\n');renderBank();
   BACK=BS&&BS.nhap?bad.filter(r=>r.rem>0&&BS.rows.some(x=>x[2]===r.code)).map(r=>r.code):[];$('bs-back').hidden=!BACK.length;
   $('bs-note').textContent=(bad.length?`Đã bỏ ${bad.length} mã khách chưa đóng hoặc lỗi: ${bad.map(r=>r.code.slice(-5)+(r.rem?' còn '+Calc.dots(r.rem):' lỗi')).join(', ')}.`:'Tất cả mã đã đóng xong (0đ). Bấm Gửi bank & chốt.')+(BACK.length?' Mã còn cước: bấm "Trả về kho".':'')+(part.length?` Đóng thiếu ${part.length} mã (tính bank phần đã đóng, phần còn lại về kho khi chốt): ${part.map(r=>r.code.slice(-5)+' đóng '+Calc.dots(window.PART[r.code].paid)+' / còn '+Calc.dots(r.rem)).join(', ')}.`:'')};
-let bsArm=0;
+let bsArm=0,unArm=0;
+$('bs-unsettle').onclick=async()=>{const name=Calc.strip($('b-name').value);
+  // mỗi dòng: mã đầy đủ, hoặc 5–7 số cuối đứng đầu dòng (bỏ số tiền)
+  const L=[];$('b-in').value.split('\n').forEach(l=>{const u=l.toUpperCase().trim();if(!u)return;const m=u.match(/[A-Z]{2}\d{8,14}/);if(m){L.push(m[0]);return}const d=u.match(/^\D*(\d{5,7})(?!\d)(?![.,]\d{3})/);if(d)L.push(d[1])});
+  const want=[...new Set(L)];
+  if(!name){toast('Chọn tên khách trước');return}if(!want.length){toast('Dán mã cần hủy chốt vào ô "Dán mã"');return}
+  if(!unArm){unArm=1;setTimeout(()=>unArm=0,15000);$('bs-note').textContent=`Hủy chốt ${want.length} mã của ${name}: xóa tên D, % E, G (bỏ màu xanh), đưa về nháp của ${name} và trừ lại công nợ. Bấm "↩ Hủy chốt" lần nữa để xác nhận.`;return}
+  unArm=0;$('bs-note').textContent='Đang hủy chốt…';
+  try{const j=await api({action:'unsettle',name,codes:want});let net=0,tot=0;
+    j.rows.forEach(r=>{tot+=r[1];net+=r[1]-r[1]*r[2]});net=Math.round(net);
+    if(j.done){const today=new Date().toLocaleDateString('vi-VN');try{await api({action:'ledgerAdd',rows:[[today,name,'Hủy bank',-net,`${j.done} đơn · tổng ${Calc.dots(tot)} · ${j.rows.map(r=>r[0].slice(-5)).join(' ')}`]]})}catch(e){}}
+    $('bs-note').textContent=(j.done?`Đã hủy chốt ${j.done} mã của ${name} (tổng ${Calc.dots(tot)}), trừ lại ${Calc.dots(net)} trong công nợ. Các mã về lại nháp — bấm "Lấy đơn nháp" để chốt lại hoặc "Trả về kho".`:'Không hủy được mã nào.')
+      +(j.notMine.length?` Bỏ qua (không phải mã đã chốt của ${name}): ${j.notMine.map(x=>x[0].slice(-5)+' '+x[1]).join(', ')}.`:'')+(j.amb.length?` Trùng nhiều mã, dán mã đầy đủ: ${j.amb.join(', ')}.`:'')+(j.missing.length?` Không có trong sổ: ${j.missing.join(', ')}.`:'')}
+  catch(e){$('bs-note').textContent='Lỗi hủy chốt: '+e.message}};
 $('bs-settle').onclick=async()=>{const res=window._bank,name=Calc.strip($('b-name').value);if(!res||!res.rows.length||!name){toast('Chưa có bank để ghi');return}
   if(res.rows.some(r=>!r.rate)){toast('Có mã chưa có %');return}
   if(!bsArm){bsArm=1;setTimeout(()=>bsArm=0,15000);$('bs-note').textContent=`Sẽ mở Zalo gửi bank ${res.rows.length} đơn cho ${name}, ghi cột E/G + tô xanh trong sổ và cộng ${Calc.dots(res.net-Calc.num($('b-tru').value))} vào công nợ. Bấm lần nữa để xác nhận.`;return}
