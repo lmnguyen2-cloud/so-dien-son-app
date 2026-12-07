@@ -256,14 +256,14 @@ const API = {
   // lô đại lý gửi: chưa nhận + 20 lô nhận gần nhất
   inbox(b) {
     admin_(b); const s = inboxTab_(), n = s.getLastRow(), g = {};
-    if (n > 1) s.getRange(2, 1, n - 1, 7).getValues().forEach((r, i) => { if (!String(r[3]).trim()) return; const recv = tTxt_(r[6]), k = r[2] + '|' + (recv || 'new');
+    if (n > 1) s.getRange(2, 1, n - 1, 7).getValues().forEach((r, i) => { if (!String(r[3]).trim()) return; const recv = tTxt_(r[6]), no = / NO$/.test(String(r[2])), k = r[2] + '|' + (recv || 'new') + (no ? '' : '|' + tTxt_(r[0]));  // mỗi lần đại lý bấm gửi = 1 lô riêng (lô khách nợ NO gộp theo ngày)
       (g[k] = g[k] || { lot: String(r[2]), src: String(r[1]), agent: String(r[5]), at: tTxt_(r[0]), recv, rows: [] }).rows.push([String(r[3]).trim(), +r[4] || 0]); });
     const L = Object.values(g), neu = L.filter(x => !x.recv), old = L.filter(x => x.recv).sort((x, y) => dayKey_(y.recv) + y.recv.slice(11) < dayKey_(x.recv) + x.recv.slice(11) ? -1 : 1).slice(0, 20);
     return { lots: neu.concat(old) };
   },
   inboxAck(b) {
     admin_(b); return locked_(() => { const s = inboxTab_(), n = s.getLastRow(), t = now_(); let k = 0;
-      if (n > 1) { const v = s.getRange(2, 1, n - 1, 7).getValues(); v.forEach((r, i) => { if (String(r[2]) === String(b.lot) && !String(r[6]).trim()) { s.getRange(i + 2, 7).setValue(t); k++; } }); }
+      if (n > 1) { const v = s.getRange(2, 1, n - 1, 7).getValues(); v.forEach((r, i) => { if (String(r[2]) === String(b.lot) && !String(r[6]).trim() && (!b.at || tTxt_(r[0]) === String(b.at))) { s.getRange(i + 2, 7).setValue(t); k++; } }); }
       return { n: k, at: t }; });
   },
 

@@ -75,6 +75,15 @@ r = call({ a: 'login', pin: '3333' }); eq(r.rows.find(x => x.code === 'PB1107000
 r = call({ a: 'report', pin: '3333' }); eq(r.days[0].items.filter(x => x[6]).length, 2, 'report sent');
 r = call({ a: 'inbox', key: KEY }); eq([r.lots.length, r.lots[0].lot, r.lots[0].rows.length, r.lots[0].agent, r.lots[0].recv], [1, LOT, 2, 'Hùng', ''], 'inbox');
 r = call({ a: 'inboxAck', key: KEY, lot: LOT }); eq(r.n, 2, 'ack'); r = call({ a: 'inbox', key: KEY }); eq([r.lots.length, !!r.lots[0].recv], [1, true], 'inbox after ack');
+// 2 lần gửi khác giờ, anh chưa nhận lần 1 → 2 lô riêng; nhận lô 1 không đụng lô 2
+{ const RD = Date, base = RD.now(); const at = ms => { global.Date = class extends RD { constructor(...a) { super(...(a.length ? a : [ms])); } static now() { return ms; } }; };
+  call({ a: 'done', pin: '3333', ky: '02/2027', code: 'PB11070000103' });
+  at(base + 3 * 3600e3); call({ a: 'send', pin: '3333', codes: ['PB11070000103'] });
+  global.Date = RD; call({ a: 'push', key: KEY, src: 'HUNG', ky: '02/2027', rows: [['PB11070000104', 500000]] }); call({ a: 'done', pin: '3333', ky: '02/2027', code: 'PB11070000104' });
+  at(base + 6 * 3600e3); call({ a: 'send', pin: '3333', codes: ['PB11070000104'] }); global.Date = RD;
+  let ib = call({ a: 'inbox', key: KEY }).lots.filter(l => !l.recv && !/ NO$/.test(l.lot)); eq(ib.map(l => l.rows.map(x => x[0])), [['PB11070000103'], ['PB11070000104']], 'per-send lots');
+  r = call({ a: 'inboxAck', key: KEY, lot: ib[0].lot, at: ib[0].at }); eq(r.n, 1, 'ack one send');
+  ib = call({ a: 'inbox', key: KEY }).lots.filter(l => !l.recv && !/ NO$/.test(l.lot)); eq(ib.map(l => l.rows[0][0]), ['PB11070000104'], 'second still new'); call({ a: 'inboxAck', key: KEY, lot: ib[0].lot, at: ib[0].at }); }
 r = call({ a: 'vtp', pin: '3333', ky: '02/2027', code: 'PB11070000101' }); eq([r.rows.find(x => x.code === 'PB11070000101').done, !!r.rows.find(x => x.code === 'PB11070000101').vtp], [true, true], 'vtp on done');
 r = call({ a: 'vtp', pin: '3333', ky: '02/2027', code: 'PB11070000103' }); eq([r.rows.find(x => x.code === 'PB11070000103').done, !!r.rows.find(x => x.code === 'PB11070000103').vtp], [true, true], 'vtp marks done');
 r = call({ a: 'report', pin: '3333' }); eq(r.days[0].items.filter(x => x[7]).length, 2, 'report vtp');
