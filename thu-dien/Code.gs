@@ -11,6 +11,7 @@ const HEAD = ['Kỳ', 'Mã KH', 'Tên KH', 'Số tiền', 'Trạng thái', 'Gi�
 const DONE = 'Đã thu';
 const SKIP = 'Không thu';
 const PAID = 'Đã TT (sổ)';   // sổ tổng tháng đã tính % (cột D + E) → cước về 0, app đại lý ẩn mã
+const OWE = 'Khách nợ';      // đại lý gửi anh Sơn thanh toán trước, khách trả tiền sau
 
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function doGet(e) {
@@ -108,7 +109,7 @@ function layout_(src, ky, keep) {
 function view_(a, ky) {
   const s = agentTab_(a.src), v = rows_(s); ky = ky || curKy_(v);
   const list = [], R = routes_(a.src);
-  v.forEach((r, i) => { if (kyTxt_(r[0]) === ky && String(r[1]).trim()) list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: +r[3] || 0, done: r[4] === DONE, paid: r[4] === PAID, skip: r[4] === SKIP, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]), absent: +r[11] || 0, sent: String(r[12] || ''), vtp: tTxt_(r[13]) }); });
+  v.forEach((r, i) => { if (kyTxt_(r[0]) === ky && String(r[1]).trim()) list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: +r[3] || 0, done: r[4] === DONE, paid: r[4] === PAID, skip: r[4] === SKIP, owe: r[4] === OWE, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]), absent: +r[11] || 0, sent: String(r[12] || ''), vtp: tTxt_(r[13]) }); });
   for (let i = list.length - 1; i >= 0; i--) { const x = list[i]; if (!(x.amount > 0) && !x.done && !x.paid) list.splice(i, 1); }
   list.forEach(x => { const q = R[x.code.toUpperCase()]; if (q) { x.route = q.t; x.ord = q.o; if (!x.name && q.name) x.name = q.name; if (!x.addr && q.addr) x.addr = q.addr; } });
   return { agent: { name: a.name, src: a.src, phone: a.phone }, ky, rows: list };
@@ -125,7 +126,7 @@ function sync_(force) {
   v.forEach(r => { const c = String(r[1]).trim().toUpperCase(), d = String(r[3]).trim(); if (/^[A-Z]{2}\d{8,}/.test(c) && d && String(r[4]).trim() !== '') paid[c] = d; });
   let marked = 0;
   agents_().forEach(a => { const s = agentTab_(a.src), rows = rows_(s), ky = curKy_(rows);
-    rows.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (kyTxt_(r[0]) !== ky || r[4] === DONE || r[4] === PAID || !paid[c]) return;
+    rows.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (kyTxt_(r[0]) !== ky || r[4] === DONE || r[4] === PAID || r[4] === OWE || !paid[c]) return;
       s.getRange(i + 2, 4, 1, 4).setValues([[0, PAID, now_(), String(r[6] ? r[6] + ' · ' : '') + 'Sổ tổng: ' + paid[c] + ' đã làm, cước cũ ' + r[3]]]); marked++; }); });
   P.setProperty('syncInfo', JSON.stringify({ at: now_(), marked, paid: Object.keys(paid).length }));
   return { marked, paid: Object.keys(paid).length };
@@ -164,6 +165,7 @@ const API = {
     const a = agentByPin_(b.pin);
     return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code);
       if (x.r[4] === DONE || x.r[4] === PAID) throw new Error('Mã này đã thu rồi');
+      if (String(x.r[12] || '').trim()) throw new Error('Mã đã gửi anh Sơn thanh toán, không đổi sang "Không thu" được — báo anh Sơn');
       const why = String(b.reason || '').trim().slice(0, 80);
       s.getRange(x.i, 5, 1, 3).setValues([[SKIP, now_(), 'Không thu' + (why ? ': ' + why : '')]]);
       if (String(x.r[9]).trim()) s.getRange(x.i, 10).setValue('');
@@ -217,6 +219,19 @@ const API = {
     v.forEach(r => { if (r[4] !== DONE) return; const t = tTxt_(r[5]), k = dayKey_(t); if (!k) return;
       (d[k] = d[k] || { day: t.slice(0, 10), n: 0, sum: 0, items: [] }); d[k].n++; d[k].sum += +r[3] || 0; d[k].items.push([String(r[1]), String(r[2]), +r[3] || 0, t.slice(11), String(r[7] || ''), kyTxt_(r[0]), String(r[12] || ''), tTxt_(r[13])]); });
     return { days: Object.keys(d).sort().reverse().slice(0, Math.min(+b.limit || 62, 400)).map(k => { d[k].items.sort((x, y) => x[3] < y[3] ? -1 : 1); return d[k]; }) };
+  },
+  // khách nợ: đại lý gửi anh Sơn thanh toán trước (lô "NGUỒN d.m.yy NO"), khách trả tiền sau → bấm Đã thu như thường
+  owe(b) {
+    const a = agentByPin_(b.pin);
+    return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code), c = String(x.r[1]).trim().toUpperCase();
+      if (x.r[4] === DONE || x.r[4] === PAID) throw new Error('Mã này đã thu rồi');
+      if (x.r[4] === SKIP) throw new Error('Mã đang "Không thu" — bỏ Không thu trước');
+      if (String(x.r[12] || '').trim()) throw new Error('Mã đã gửi anh Sơn rồi (' + x.r[12] + ')');
+      if (!(+x.r[3] > 0)) throw new Error('Mã chưa có cước');
+      const lot = a.src + ' ' + lotDay_() + ' NO', t = now_();
+      s.getRange(x.i, 5, 1, 2).setValues([[OWE, t]]); s.getRange(x.i, 13).setValue(lot + ' ' + t.slice(11));
+      const ib = inboxTab_(); ib.getRange(ib.getLastRow() + 1, 1, 1, 7).setValues([[t, a.src, lot, c, +x.r[3], a.name, '']]);
+      return view_(a, b.ky); });
   },
   // đại lý gửi các mã đã thu (chưa gửi) cho anh Sơn → tab "Lo gui"; lô tên "NGUỒN d.m.yy"
   send(b) {

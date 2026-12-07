@@ -85,7 +85,7 @@ body.kb .brand,body.kb #nhap-warn{display:none!important}
 
 <div class="wrap">
 <header>
-  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.8</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
+  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.9</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
   <nav role="tablist">
     <button role="tab" data-tab="lo" aria-selected="false" id="t-lo">Nhận lô</button>
     <button role="tab" data-tab="bank" aria-selected="true" id="t-bank">Bank khách</button>
@@ -1369,7 +1369,7 @@ $('l-ins').onclick=async()=>{const P=loParts();if(!P.ok.length){toast('Không c�
   const t=loTier();if(!insArm){insArm=1;setTimeout(()=>insArm=0,15000);$('l-chknote').textContent=`Sẽ ghi ${P.ok.length} mã vào cuối "${sheetLabel()}" (trước dòng tổng), lô "${loName()}", bậc ${t}. Bấm "Ghi vào sổ tháng" lần nữa để xác nhận.`;return}
   insArm=0;$('l-chknote').textContent='Đang ghi…';
   try{const j=await api({action:'insert',rows:P.ok.map(r=>[loName(),r.code,r.c.rem,Calc.tierRate(r.c.rem,t)/100])});$('l-chknote').textContent=`Đã ghi ${j.added} mã vào "${j.name}" (dòng ${j.from}–${j.to})${j.skipped?`, bỏ ${j.skipped} mã đã có`:''}. Dòng tổng đã cập nhật.`;
-    if(window._inLot&&window._inLot===loName()){const L=window._inLot;try{await thCall('inboxAck',{lot:L});window._inLot=null;$('l-chknote').textContent+=` Đã đánh dấu nhận lô ${L} bên Thu Điện.`;inLoad()}catch(e){}}}
+    if(window._inLot&&window._inLot===loName()){const L=window._inAck||window._inLot;try{await thCall('inboxAck',{lot:L});window._inLot=null;$('l-chknote').textContent+=` Đã đánh dấu nhận lô ${L} bên Thu Điện.`;inLoad()}catch(e){}}}
   catch(e){$('l-chknote').textContent='Không ghi được: '+e.message}};
 let msgIdx=0;
 $('l-msg').onclick=()=>{const {ch,n}=loChunks();if(!n){toast('Check cước trước đã');return}
@@ -1379,7 +1379,7 @@ $('l-msg').onclick=()=>{const {ch,n}=loChunks();if(!n){toast('Check cước trư
 
 let zIdx=0;
 async function readClip(){if(window.Native&&Native.paste)return Native.paste();if(navigator.clipboard&&navigator.clipboard.readText)return await navigator.clipboard.readText();throw new Error('no')}
-function loReset(){window._inLot=null;window._chk={};window._dup={};msgIdx=0;zIdx=0;$('l-chknote').textContent='';delete $('l-in').dataset.sample}
+function loReset(){window._inLot=null;window._inAck=null;window._chk={};window._dup={};msgIdx=0;zIdx=0;$('l-chknote').textContent='';delete $('l-in').dataset.sample}
 /* ---------- lô đại lý gửi từ app Thu Điện ---------- */
 let INB=[];
 async function inLoad(){const N=$('in-note'),Lst=$('in-list');if(!thUrl()||!$('th-key').value.trim()){Lst.innerHTML='<p class="hint">Cần nhập mã quản lý ở Khác › Thu tại nhà trước.</p>';return}
@@ -1387,16 +1387,16 @@ async function inLoad(){const N=$('in-note'),Lst=$('in-list');if(!thUrl()||!$('t
   try{INB=(await thCall('inbox')).lots;const neu=INB.filter(x=>!x.recv),old=INB.filter(x=>x.recv).slice(0,5);
     $('in-card').querySelector('h2').textContent=`📥 Lô đại lý gửi từ app Thu Điện${neu.length?` (${neu.length} lô mới)`:''}`;
     Lst.innerHTML=(neu.length?'':'<p class="hint">Chưa có lô mới.</p>')+neu.concat(old).map(x=>{const i=INB.indexOf(x),sum=x.rows.reduce((t,r)=>t+r[1],0);
-      return `<div class="stat" style="display:flex;justify-content:space-between;align-items:center;gap:8px;${x.recv?'opacity:.6':''}"><div><b>${esc(x.lot)}</b> · ${esc(x.agent||x.src)}<br><small>${x.rows.length} mã · ${Calc.dots(sum)} · gửi ${esc(x.at.slice(11))} ${esc(x.at.slice(0,5))}${x.recv?' · đã nhận '+esc(x.recv.slice(11)):''}</small></div><div class="btns" style="margin:0;flex:0 0 auto"><button class="btn${x.recv?' ghost':''}" data-in="${i}">Nạp vào Nhận lô</button>${x.recv?'':`<button class="btn ghost" data-ack="${i}">Đã nhận</button>`}</div></div>`}).join('')}
+      const no=/ NO$/.test(x.lot);return `<div class="stat" style="display:flex;justify-content:space-between;align-items:center;gap:8px;${x.recv?'opacity:.6':''}${no?';border-left:4px solid #7c3aed':''}"><div><b>${esc(x.lot)}</b> · ${esc(x.agent||x.src)}${no?' <span style="background:#7c3aed;color:#fff;border-radius:999px;padding:1px 8px;font-size:12px">🕓 khách nợ — đại lý chưa thu, anh thanh toán trước</span>':''}<br><small>${x.rows.length} mã · ${Calc.dots(sum)} · gửi ${esc(x.at.slice(11))} ${esc(x.at.slice(0,5))}${x.recv?' · đã nhận '+esc(x.recv.slice(11)):''}</small></div><div class="btns" style="margin:0;flex:0 0 auto"><button class="btn${x.recv?' ghost':''}" data-in="${i}">Nạp vào Nhận lô</button>${x.recv?'':`<button class="btn ghost" data-ack="${i}">Đã nhận</button>`}</div></div>`}).join('')}
   catch(e){Lst.innerHTML=`<p class="hint">Không tải được: ${esc(e.message)}</p>`}}
 $('in-load').onclick=inLoad;
 $('in-list').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.ack){const x=INB[+b.dataset.ack];try{await thCall('inboxAck',{lot:x.lot});toast('Đã đánh dấu nhận '+x.lot);inLoad()}catch(err){toast(err.message)}return}
-  const x=INB[+b.dataset.in];if(!x)return;loReset();const sp=x.lot.split(' ');
+  const x=INB[+b.dataset.in];if(!x)return;loReset();const no=/ NO$/.test(x.lot),sp=x.lot.replace(/ NO$/,'').split(' ');
   $('l-dl').value=x.src;$('l-day').value=sp[sp.length-1];$('l-pre').value='auto';$('l-tier').value='auto';
-  $('l-in').value=x.rows.map(r=>r[0]).join('\n');window._chk={};x.rows.forEach(r=>window._chk[r[0]]={rem:r[1],st:'Đại lý đã thu (app Thu Điện)'});
-  window._inLot=x.recv?null:x.lot;renderLo();
-  $('l-chknote').textContent=`Đã nạp lô ${x.lot}: ${x.rows.length} mã, tiền theo đại lý thu. Lô "${loName()}", bậc ${loTier()}. Có thể bấm Check cước để kiểm lại, rồi "Ghi vào sổ tháng".`;
+  $('l-in').value=x.rows.map(r=>r[0]).join('\n');window._chk={};x.rows.forEach(r=>window._chk[r[0]]={rem:r[1],st:no?'Khách nợ — đại lý chưa thu, anh thanh toán trước':'Đại lý đã thu (app Thu Điện)'});
+  window._inLot=x.recv?null:loName();window._inAck=x.recv?null:x.lot;renderLo();
+  $('l-chknote').textContent=`Đã nạp lô ${x.lot}: ${x.rows.length} mã${no?' (KHÁCH NỢ — đại lý chưa thu tiền, đại lý chuyển anh sau)':', tiền theo đại lý thu'}. Lô "${loName()}", bậc ${loTier()}. Có thể bấm Check cước để kiểm lại, rồi "Ghi vào sổ tháng".`;
   $('l-in').scrollIntoView({behavior:'smooth',block:'center'})};
 $('l-paste').onclick=async()=>{$('l-in').value='';loReset();try{const t=await readClip();if(!t||!t.trim())throw new Error('empty');$('l-in').value=t;renderLo();toast('Đã dán lô mới')}catch(e){renderLo();$('l-in').focus();toast('Đã xóa — nhấn giữ trong ô rồi chọn Dán')}};
 $('l-clear').onclick=()=>{$('l-in').value='';loReset();renderLo();$('l-in').focus()};

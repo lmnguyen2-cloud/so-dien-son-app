@@ -92,4 +92,15 @@ r = call({ a: 'newKy', key: KEY, ky: '04/2027' }); eq(r.done.HUNG, 3, 'newKy');
 r = call({ a: 'login', pin: '3333' }); eq([r.ky, r.rows.length], ['04/2027', 0], 'newKy cleared');
 r = call({ a: 'skip', pin: '2222', ky: '02/2027', code: 'PB11070000002', reason: 'Đóng chỗ khác' }); { const x = r.rows.find(y => y.code === 'PB11070000002'); eq([x.skip, x.done, x.note], [true, false, 'Không thu: Đóng chỗ khác'], 'skip'); }
 r = call({ a: 'undo', pin: '2222', ky: '02/2027', code: 'PB11070000002' }); { const x = r.rows.find(y => y.code === 'PB11070000002'); eq([x.skip, x.note], [false, ''], 'unskip'); }
+// khách nợ → gửi Sơn thanh toán
+{ call({ a: 'push', key: KEY, src: 'KHA', ky: '01/2027', rows: [['PB11070000501', 420000], ['PB11070000502', 0]] });
+  let v = call({ a: 'owe', pin: '2222', ky: '01/2027', code: 'PB11070000501' }); const o = v.rows.find(x => x.code === 'PB11070000501');
+  eq([o.owe, o.done, /NO/.test(o.sent)], [true, false, true], 'owe');
+  try { call({ a: 'owe', pin: '2222', ky: '01/2027', code: 'PB11070000501' }); eq(1, 0, 'owe twice'); } catch (e) { eq(/đã gửi/.test(e.message), true, 'owe twice'); }
+  try { call({ a: 'skip', pin: '2222', ky: '01/2027', code: 'PB11070000501' }); eq(1, 0, 'skip owe'); } catch (e) { eq(/đã gửi/.test(e.message), true, 'skip owe'); }
+  try { call({ a: 'undo', pin: '2222', ky: '01/2027', code: 'PB11070000501' }); eq(1, 0, 'undo owe'); } catch (e) { eq(/đã gửi/.test(e.message), true, 'undo owe'); }
+  const ib = call({ a: 'inbox', key: KEY }).lots.find(l => / NO$/.test(l.lot)); eq([ib && ib.src, ib && ib.rows], ['KHA', [['PB11070000501', 420000]]], 'owe inbox');
+  v = call({ a: 'done', pin: '2222', ky: '01/2027', code: 'PB11070000501' }); const d = v.rows.find(x => x.code === 'PB11070000501');
+  eq([d.done, d.owe, /NO/.test(d.sent)], [true, false, true], 'owe → done');
+  const sd = call({ a: 'send', pin: '2222', codes: ['PB11070000501'] }); eq(sd.n, 0, 'owe not resent'); }
 console.log(ok ? 'TẤT CẢ OK' : 'CÓ LỖI'); process.exit(ok ? 0 : 1);
