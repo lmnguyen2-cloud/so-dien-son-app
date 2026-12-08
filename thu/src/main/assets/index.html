@@ -71,7 +71,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 <div class="wrap">
   <!-- Đăng nhập -->
   <div id="v-login" class="card" style="margin-top:24px">
-    <h1>Thu Điện <small class="ver">2.7</small></h1>
+    <h1>Thu Điện <small class="ver">2.8</small></h1>
     <p class="muted" style="margin:0">Nhập mã PIN anh Sơn cấp. Máy sẽ nhớ cho lần sau.</p>
     <input id="pin" inputmode="numeric" autocomplete="off" placeholder="Mã PIN" style="font-size:22px;letter-spacing:4px;text-align:center">
     <button class="btn" id="go">Vào</button>
@@ -80,7 +80,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 
   <!-- Danh sách -->
   <div id="v-main" hidden>
-    <div class="top"><div><div class="muted">Kỳ <span id="ky"></span> · Thu Điện <span class="ver2">2.7</span></div><h1 id="who" style="margin:0"></h1></div>
+    <div class="top"><div><div class="muted">Kỳ <span id="ky"></span> · Thu Điện <span class="ver2">2.8</span></div><h1 id="who" style="margin:0"></h1></div>
       <div class="row" style="flex:0 0 auto"><button class="icon" id="open-rep" aria-label="Báo cáo">📊</button><button class="icon" id="reload" aria-label="Tải lại">⟳</button><button class="icon" id="open-set" aria-label="Cài đặt">⚙</button></div></div>
     <div id="ck-bar" hidden></div>
 <div id="vtp-bar" hidden></div>
@@ -488,7 +488,7 @@ function rtRows(t){const d=rtRev(t)?-1:1;return V.rows.filter(r=>(r.route||'Chư
 $('rt-rev').onclick=()=>{if(!RT)return;const m=ls.get('rtRev',{})||{};m[RT]=!m[RT];ls.set('rtRev',m);RTJ=null;rtRender();msg('rt-msg',m[RT]?'Đã đổi: đi từ cuối tuyến về đầu tuyến.':'Đã đổi: đi từ đầu tuyến như sổ.','okm')};
 function rtList(){const m={};V.rows.forEach(r=>{const t=r.route||'Chưa xếp tuyến';(m[t]=m[t]||{t,n:0,d:0,left:0,sum:0}).n++;if(r.done||r.skip)m[t].d++;else{m[t].left++;m[t].sum+=r.amount}});
   return Object.values(m).sort((a,b)=>a.t==='Chưa xếp tuyến'?1:b.t==='Chưa xếp tuyến'?-1:a.t.localeCompare(b.t,'vi',{numeric:true}))}
-let RTFIRST=true,RTJ=null,RTV='list',RTJN=false,RTSH=ls.get('rtSh',null);
+let RTQ='',RTFIRST=true,RTJ=null,RTV='list',RTJN=false,RTSH=ls.get('rtSh',null);
 // Về danh sách: cuộn tới đúng nhà vừa xem/in (không quay lại đầu sổ)
 function rtFocus(sel){requestAnimationFrame(()=>{const el=sel&&document.querySelector(sel);if(!el){window.scrollTo({top:0});return}el.scrollIntoView({block:'center'});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1500)})}
 function rtCursor(r){if(RTJN||!RT)return;const m=ls.get('rtFrom',{})||{};m[RT]=r.code;ls.set('rtFrom',m)}
@@ -506,12 +506,26 @@ function rtRender(){if(!V)return;const L=rtList();if(RT&&!L.find(x=>x.t===RT))RT
   const rows=rtRows(RT),done=rows.filter(r=>r.done),nx=rtNext(RT),{s}=rtState(RT);
   $('rt-up').textContent=RTV==='card'?'‹ Danh sách nhà tuyến này':'‹ Các tuyến';$('rt-name').textContent=RT+(rtRev(RT)?' ⇅':'');$('rt-rev').textContent=rtRev(RT)?'⇅ Đi xuôi':'⇅ Đi ngược';$('rt-prog').textContent=`Đã thu ${done.length}/${rows.length} nhà · ${dots(done.reduce((t,r)=>t+r.amount,0))}`;
   if(RTV==='list'){nearUI(nx&&nx.r);const left=rows.filter(r=>!r.done&&!r.skip);
+    const nq=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d');
+    const hit=(r,q)=>/^\d{1,4}$/.test(q)?String(r.ord||'')===q:r.code.toLowerCase().includes(q)||nq(r.name).includes(q)||nq(r.addr).includes(q)||String(r.ord||'')===q;
+    const row=r=>{const st=r.done?'<span class="pill ok">đã thu</span>':r.skip?'<span class="pill late">không thu</span>':r.owe?'<span class="pill ow">🕓 nợ</span>':r.appt?`<span class="pill ap">⏰ ${esc(r.appt.slice(11))}</span>`:s.skip.includes(r.code)?'<span class="pill late">vắng</span>':'';
+        const on=CK.has(r.code);return `<button class="item${r.done||r.skip?' done':''}${nx&&nx.r===r?' nx':''}${on?' cked':''}" data-rc="${esc(r.code)}"><span class="ck${on?' on':''}" data-ck="${esc(r.code)}">${on?'☑':'Chấm'}</span><div style="flex:1;min-width:0"><div class="c">${r.ord?`<span class="stt">${r.ord}</span> `:''}${esc(r.code.slice(0,-5))}<b>${esc(r.code.slice(-5))}</b>${r.geo?' <span class="pill geo">📍</span>':''}</div><div class="n">${r.name?esc(r.name):'&nbsp;'}${r.addr?' · '+esc(r.addr):''}${r.route&&r.route!==RT?' · <b>'+esc(r.route)+'</b>':''} ${st}</div></div><div class="a">${dots(r.amount)}</div></button>`};
     $('rt-card').innerHTML=`<button class="btn ok big" id="rt-start"${nx?'':' disabled'}>${nx?`▶ ${done.length?'Tiếp':'Bắt đầu'}: nhà ${esc(nx.r.code.slice(-5))}${nx.r.name?' · '+esc(nx.r.name):''}`:'Đã đi hết tuyến 🎉'}</button>
-      <div class="muted" style="margin:4px 2px">Còn ${left.length} nhà · ${dots(left.reduce((t,r)=>t+r.amount,0))} — bấm vào nhà để xem chi tiết</div>
-      <div class="list">${rows.map(r=>{const st=r.done?'<span class="pill ok">đã thu</span>':r.skip?'<span class="pill late">không thu</span>':r.owe?'<span class="pill ow">🕓 nợ</span>':r.appt?`<span class="pill ap">⏰ ${esc(r.appt.slice(11))}</span>`:s.skip.includes(r.code)?'<span class="pill late">vắng</span>':'';
-        const on=CK.has(r.code);return `<button class="item${r.done||r.skip?' done':''}${nx&&nx.r===r?' nx':''}${on?' cked':''}" data-rc="${esc(r.code)}"><span class="ck${on?' on':''}" data-ck="${esc(r.code)}">${on?'☑':'Chấm'}</span><div style="flex:1;min-width:0"><div class="c">${r.ord?`<span class="stt">${r.ord}</span> `:''}${esc(r.code.slice(0,-5))}<b>${esc(r.code.slice(-5))}</b>${r.geo?' <span class="pill geo">📍</span>':''}</div><div class="n">${r.name?esc(r.name):'&nbsp;'}${r.addr?' · '+esc(r.addr):''} ${st}</div></div><div class="a">${dots(r.amount)}</div></button>`}).join('')}</div>`;
+      <div class="bar" style="padding:6px 0"><div style="display:flex;gap:6px;align-items:center"><input id="rt-q" placeholder="🔍 Tìm trong tuyến: 5 số cuối, tên, địa chỉ, STT" autocomplete="off" inputmode="search" style="flex:1" value="${esc(RTQ)}"><button class="btn ghost" id="rt-qx" style="flex:0 0 auto;min-height:44px;padding:6px 12px"${RTQ?'':' hidden'}>✕</button></div></div>
+      <div class="muted" id="rt-qn" style="margin:4px 2px"></div>
+      <div class="list" id="rt-ls"></div><div id="rt-other"></div>`;
+    const fill=()=>{const q=nq(RTQ.trim());const rs=q?rows.filter(r=>hit(r,q)):rows;
+      $('rt-qn').textContent=q?`Tìm "${RTQ.trim()}": ${rs.length} nhà trong tuyến · ${dots(rs.reduce((t,r)=>t+r.amount,0))}`:`Còn ${left.length} nhà · ${dots(left.reduce((t,r)=>t+r.amount,0))} — bấm vào nhà để xem chi tiết`;
+      $('rt-ls').innerHTML=rs.map(row).join('')||'<p class="muted">Không có nhà nào trong tuyến này khớp.</p>';
+      const ot=q?V.rows.filter(r=>(r.route||'')!==RT&&hit(r,q)).slice(0,30):[];
+      $('rt-other').innerHTML=ot.length?`<div class="rt-h" style="margin-top:10px"><span><b>Ở tuyến khác</b> · ${ot.length} nhà</span></div><div class="list" id="rt-ols">${ot.map(row).join('')}</div>`:'';
+      $('rt-qx').hidden=!RTQ};
+    fill();
+    $('rt-q').oninput=()=>{RTQ=$('rt-q').value;fill()};
+    $('rt-qx').onclick=()=>{RTQ='';$('rt-q').value='';fill();$('rt-q').focus()};
+    $('rt-other').onclick=e=>{const k=e.target.closest('[data-ck]');if(k){ckToggle(k.dataset.ck);return}const b=e.target.closest('[data-rc]');if(b)openItem(b.dataset.rc)};
     $('rt-start').onclick=()=>{RTV='card';RTJ=null;rtRender();window.scrollTo({top:0})};
-    $('rt-card').querySelector('.list').onclick=e=>{const k=e.target.closest('[data-ck]');if(k){ckToggle(k.dataset.ck);return}const b=e.target.closest('[data-rc]');if(!b)return;const r=rows.find(x=>x.code===b.dataset.rc);if(!r)return;
+    $('rt-ls').onclick=e=>{const k=e.target.closest('[data-ck]');if(k){ckToggle(k.dataset.ck);return}const b=e.target.closest('[data-rc]');if(!b)return;const r=rows.find(x=>x.code===b.dataset.rc);if(!r)return;
       RTSH=r.code;ls.set('rtSh',RTSH);if(r.done||r.skip){openItem(r.code);return}RTJ=r.code;RTJN=false;RTV='card';rtRender();window.scrollTo({top:0})};
     if(RTFIRST&&!$('v-main').hidden&&RTSH){RTFIRST=false;rtFocus(`#rt-card [data-rc="${CSS.escape(RTSH)}"]`)}
     return}
@@ -571,7 +585,7 @@ async function rtAppt(r,when){rtCursor(r);RTJ=null;try{V=await call('setAppt',{p
   catch(e){msg('rt-msg',e.message)}}
 $('rt-list').onclick=e=>{const b=e.target.closest('.route');if(!b)return;RT=b.dataset.t;RTJ=null;RTV='list';msg('rt-msg','');ls.set('rtCur',RT);rtRender();nearStart()};
 $('rt-near').onclick=e=>{const b=e.target.closest('.near');if(!b)return;RT=b.dataset.t;ls.set('rtCur',RT);RTJ=b.dataset.c;RTJN=true;RTV='card';msg('rt-msg','');rtRender();window.scrollTo({top:0,behavior:'smooth'})};
-function rtUp(){if(!RT)return false;if(RTV==='card'){rtToList();return true}const t=RT;RT=null;RTJ=null;ls.set('rtCur',null);rtRender();rtFocus(`#rt-list [data-t="${CSS.escape(t)}"]`);return true}
+function rtUp(){if(!RT)return false;if(RTV==='card'){rtToList();return true}const t=RT;RT=null;RTJ=null;RTQ='';ls.set('rtCur',null);rtRender();rtFocus(`#rt-list [data-t="${CSS.escape(t)}"]`);return true}
 $('rt-up').onclick=rtUp;
 const _render=render;render=function(){_render();try{vtpAsk()}catch(e){}if(MODE==='route'&&!$('v-route').hidden)rtRender()};
 
