@@ -58,6 +58,11 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 .house .ord{font:700 14px var(--sans);color:var(--accent)}.house .code{font:700 22px var(--mono);overflow-wrap:anywhere}.house .amt{font:700 34px var(--mono);font-variant-numeric:tabular-nums}
 .house .addr{font-size:17px}.btn.big{min-height:56px;font:700 18px var(--sans)}
 .chips2{display:flex;flex-wrap:wrap;gap:6px}.chips2 button{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:8px 12px;font:600 14px var(--sans);cursor:pointer}
+.ck{flex:0 0 auto;display:grid;place-items:center;width:46px;min-height:46px;border:2px solid var(--line);border-radius:10px;font:700 12px var(--sans);color:var(--muted);background:var(--bg);cursor:pointer;user-select:none}
+.ck.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.item.cked{border:2px solid var(--accent)}
+#ck-bar{position:fixed;left:0;right:0;top:0;z-index:998;background:var(--accent);color:var(--accent-ink);padding:8px 12px;display:flex;gap:8px;align-items:center;justify-content:space-between;box-shadow:0 4px 16px rgba(0,0,0,.2)}
+#ck-bar b{font:800 18px var(--mono)}#ck-bar button{border:0;border-radius:9px;padding:8px 10px;font:700 14px var(--sans);cursor:pointer}body.ckon{padding-top:58px}
+#q-n{font-size:13px;color:var(--muted)}
 .bar{position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2;display:grid;gap:8px}
 .ver{font-size:.5em;font-weight:600;opacity:.65;margin-left:4px;vertical-align:middle}
 </style>
@@ -66,7 +71,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 <div class="wrap">
   <!-- Đăng nhập -->
   <div id="v-login" class="card" style="margin-top:24px">
-    <h1>Thu Điện <small class="ver">2.6</small></h1>
+    <h1>Thu Điện <small class="ver">2.7</small></h1>
     <p class="muted" style="margin:0">Nhập mã PIN anh Sơn cấp. Máy sẽ nhớ cho lần sau.</p>
     <input id="pin" inputmode="numeric" autocomplete="off" placeholder="Mã PIN" style="font-size:22px;letter-spacing:4px;text-align:center">
     <button class="btn" id="go">Vào</button>
@@ -75,9 +80,10 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 
   <!-- Danh sách -->
   <div id="v-main" hidden>
-    <div class="top"><div><div class="muted">Kỳ <span id="ky"></span> · Thu Điện <span class="ver2">2.6</span></div><h1 id="who" style="margin:0"></h1></div>
+    <div class="top"><div><div class="muted">Kỳ <span id="ky"></span> · Thu Điện <span class="ver2">2.7</span></div><h1 id="who" style="margin:0"></h1></div>
       <div class="row" style="flex:0 0 auto"><button class="icon" id="open-rep" aria-label="Báo cáo">📊</button><button class="icon" id="reload" aria-label="Tải lại">⟳</button><button class="icon" id="open-set" aria-label="Cài đặt">⚙</button></div></div>
-    <div id="vtp-bar" hidden></div>
+    <div id="ck-bar" hidden></div>
+<div id="vtp-bar" hidden></div>
     <div class="rt-tabs"><button class="btn" id="m-route">🧭 Đi tuyến</button><button class="btn ghost" id="m-list">📋 Danh sách</button></div>
     <div id="v-route" hidden>
       <div id="rt-pick"><div class="routes" id="rt-list"></div></div>
@@ -94,7 +100,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
     <p class="muted" id="paid-note" style="margin:-4px 0 8px"></p>
     <div id="queue-msg"></div>
     <div class="bar">
-      <input id="q" placeholder="Tìm mã KH (vài số cuối), tên hoặc địa chỉ" autocomplete="off" inputmode="search">
+      <div style="display:flex;gap:6px;align-items:center"><input id="q" placeholder="🔍 Tìm: 5 số cuối, tên (không dấu cũng được), địa chỉ" autocomplete="off" inputmode="search" style="flex:1"><button class="btn ghost" id="q-x" hidden style="flex:0 0 auto;min-height:44px;padding:6px 12px">✕</button></div><div id="q-n" hidden></div>
       <div class="seg" id="flt"><button data-f="left" aria-pressed="true">Chưa thu</button><button data-f="appt">Hẹn</button><button data-f="done">Đã thu</button><button data-f="owe">Khách nợ</button><button data-f="skip">Không thu</button><button data-f="all">Tất cả</button></div>
     </div>
     <div class="list" id="list"></div>
@@ -189,7 +195,7 @@ function call(a,data){const q=JSON.stringify(Object.assign({a},data||{}));const 
 let PIN=ls.get('pin',null),V=ls.get('view',null),F='left',CUR=null;
 let Q=ls.get('queue',[]); // thao tác chưa gửi được (mất sóng)
 function applyQueue(v){if(!v)return v;Q.forEach(o=>{const r=v.rows.find(x=>x.code===o.code&&v.ky===o.ky);if(!r)return;if(o.a==='done'){r.done=true;r.at=r.at||o.at;r.q=1;if(o.name&&!r.name)r.name=o.name}else if(o.a==='undo'){r.done=false;r.at='';r.q=1}});return v}
-function render(){if(!V)return;applyQueue(V);
+function render(){if(!V)return;applyQueue(V);ckLoad();setTimeout(ckBar,0);
   $('who').textContent=V.agent.name;$('ky').textContent=V.ky||'—';
   const L=V.rows.filter(r=>!r.done&&!r.skip),D=V.rows.filter(r=>r.done);
   $('s-left-n').textContent=`Chưa thu · ${L.length} hộ`;$('s-left').textContent=dots(L.reduce((t,r)=>t+r.amount,0));
@@ -197,15 +203,17 @@ function render(){if(!V)return;applyQueue(V);
   document.querySelectorAll('#flt button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.f===F)));
   const q=$('q').value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
   const nq=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
-  let rs=V.rows.filter(r=>F==='all'||(F==='appt'?(!r.done&&!r.skip&&r.appt):F==='done'?r.done:F==='skip'?r.skip:F==='owe'?(r.owe&&!r.done):(!r.done&&!r.skip)));
-  if(q)rs=rs.filter(r=>r.code.toLowerCase().includes(q)||nq(r.name).includes(q)||nq(r.addr).includes(q));
+  const qq=nq($('q').value.trim()).replace(/\s+/g,' ');
+  let rs=V.rows.filter(r=>qq||F==='all'||(F==='appt'?(!r.done&&!r.skip&&r.appt):F==='done'?r.done:F==='skip'?r.skip:F==='owe'?(r.owe&&!r.done):(!r.done&&!r.skip)));
+  if(qq)rs=rs.filter(r=>r.code.toLowerCase().includes(qq)||nq(r.name).includes(qq)||nq(r.addr).includes(qq)||nq(r.route).includes(qq));
+  $('q-x').hidden=!qq;$('q-n').hidden=!qq;if(qq)$('q-n').textContent=`Tìm "${$('q').value.trim()}": ${rs.length} nhà (mọi trạng thái) · ${dots(rs.reduce((t,r)=>t+r.amount,0))}`;
   rs.sort((a,b)=>F==='done'?String(b.at).localeCompare(String(a.at)):F==='appt'?apMs(a.appt)-apMs(b.appt):(a.ord||1e9)-(b.ord||1e9)||a.code.localeCompare(b.code));
   const nOw=V.rows.filter(r=>r.owe&&!r.done),nOs=nOw.reduce((t,r)=>t+r.amount,0);document.querySelector('#flt button[data-f=owe]').textContent='Khách nợ'+(nOw.length?` (${nOw.length})`:'');const nSk=V.rows.filter(r=>r.skip).length;document.querySelector('#flt button[data-f=skip]').textContent='Không thu'+(nSk?` (${nSk})`:'');const nAp=V.rows.filter(r=>!r.done&&!r.skip&&r.appt).length,now=Date.now();document.querySelector('#flt button[data-f=appt]').textContent='Hẹn'+(nAp?` (${nAp})`:'');
   /* nhóm theo tuyến (thứ tự tuyến = STT nhỏ nhất trong tuyến) */
   const rk=r=>r.route||'Chưa xếp tuyến',G={},mo={};rs.forEach(r=>{const k=rk(r);(G[k]=G[k]||[]).push(r);mo[k]=Math.min(mo[k]??1e9,r.ord||1e9)});
   const gk=Object.keys(G).sort((a,b)=>(a==='Chưa xếp tuyến')-(b==='Chưa xếp tuyến')||mo[a]-mo[b]||a.localeCompare(b,'vi',{numeric:true}));
   const item=r=>{const ap=!r.done&&r.appt?`<span class="pill ${apMs(r.appt)<now?'late':'ap'}">⏰ ${esc(r.appt.slice(0,5))} ${esc(r.appt.slice(11))}</span> `:'';
-    return `<button class="item${r.done||r.skip?' done':''}" data-c="${esc(r.code)}"><div><div class="c">${esc(r.code.slice(0,-5))}<b>${esc(r.code.slice(-5))}</b>${r.geo?' <span class="pill geo">📍</span>':''}</div><div class="n">${ap}${r.name?esc(r.name):'&nbsp;'}${r.addr?' · '+esc(r.addr):''}${r.done?` · <span class="pill${r.q?' q':''}">${r.q?'chờ gửi':'đã thu'}</span>`:''}${r.skip?` · <span class="pill late">không thu</span>`:''}${r.owe&&!r.done?` · <span class="pill ow">🕓 khách nợ</span>`:''}</div></div><div class="a">${dots(r.amount)}</div></button>`};
+    const on=CK.has(r.code);return `<button class="item${r.done||r.skip?' done':''}${on?' cked':''}" data-c="${esc(r.code)}"><span class="ck${on?' on':''}" data-ck="${esc(r.code)}">${on?'☑':'Chấm'}</span><div style="flex:1;min-width:0"><div class="c">${esc(r.code.slice(0,-5))}<b>${esc(r.code.slice(-5))}</b>${r.geo?' <span class="pill geo">📍</span>':''}</div><div class="n">${ap}${r.name?esc(r.name):'&nbsp;'}${r.addr?' · '+esc(r.addr):''}${r.done?` · <span class="pill${r.q?' q':''}">${r.q?'chờ gửi':'đã thu'}</span>`:''}${r.skip?` · <span class="pill late">không thu</span>`:''}${r.owe&&!r.done?` · <span class="pill ow">🕓 khách nợ</span>`:''}</div></div><div class="a">${dots(r.amount)}</div></button>`};
   $('list').innerHTML=rs.length?gk.map(k=>{const g=G[k];return (gk.length>1||k!=='Chưa xếp tuyến')?`<div class="rt-h"><span><b>${esc(k)}</b> · ${g.length} hộ · ${dots(g.reduce((t,r)=>t+r.amount,0))}</span>${k!=='Chưa xếp tuyến'?`<button class="rt-go" data-t="${esc(k)}">🧭 Đi tuyến</button>`:''}</div>`+g.map(item).join(''):g.map(item).join('')}).join('')
     :`<p class="muted">${V.rows.length?'Không có hộ nào khớp.':'Chưa có danh sách kỳ này — anh Sơn sẽ gửi đầu tháng.'}</p>`;
   $('paid-note').textContent=V.hiddenPaid?`Đã ẩn ${V.hiddenPaid} mã khách đã thanh toán (theo sổ tổng của anh Sơn).`:'';
@@ -223,7 +231,7 @@ window.addEventListener('online',()=>flush().catch(()=>{}));
 $('go').onclick=()=>login($('pin').value.trim());
 $('pin').onkeydown=e=>{if(e.key==='Enter')login($('pin').value.trim())};
 $('reload').onclick=()=>reload(false);
-$('q').oninput=render;
+$('q').oninput=render;$('q-x').onclick=()=>{$('q').value='';render();$('q').focus()};
 $('flt').onclick=e=>{const b=e.target.closest('button');if(b){F=b.dataset.f;render()}};
 
 /* ---------- biên nhận ---------- */
@@ -270,7 +278,7 @@ function openItem(code){const r=V.rows.find(x=>x.code===code);if(!r)return;CUR=r
   if(r.appt&&!r.done)$('d-state').innerHTML+=`<div class="msg ${apMs(r.appt)<Date.now()?'err':'okm'}">⏰ Khách hẹn ${esc(r.appt)}</div>`;
   armUndo=0;msg('d-msg','');$('sh-item').hidden=false}
 $('d-name').oninput=()=>CUR&&drawReceipt(CUR,$('d-name').value.trim());
-$('list').onclick=e=>{const g=e.target.closest('.rt-go');if(g){RT=g.dataset.t;RTJ=null;RTV='list';ls.set('rtCur',RT);MODE='route';ls.set('mode',MODE);modeUI();window.scrollTo({top:0});return}const b=e.target.closest('.item');if(b)openItem(b.dataset.c)};
+$('list').onclick=e=>{const k=e.target.closest('[data-ck]');if(k){ckToggle(k.dataset.ck);return}const g=e.target.closest('.rt-go');if(g){RT=g.dataset.t;RTJ=null;RTV='list';ls.set('rtCur',RT);MODE='route';ls.set('mode',MODE);modeUI();window.scrollTo({top:0});return}const b=e.target.closest('.item');if(b)openItem(b.dataset.c)};
 $('d-print').onclick=async()=>{if(!CUR)return;const png=drawReceipt(CUR,$('d-name').value.trim());$('d-print').disabled=true;msg('d-msg','Đang in…','okm');
   const r0=CUR;autoGeo(r0,null).then(()=>{if(CUR===r0||CUR&&CUR.code===r0.code)openItem(r0.code)});try{await printPng(png,+ls.get('copies',1));msg('d-msg',CUR.done?'Đã in lại.':'Đã in. Thu tiền xong bấm "Báo đã thu".','okm')}catch(e){msg('d-msg',e.message)}finally{$('d-print').disabled=false}};
 /* ---------- ViettelPay Pro: chép mã + mở app, quay lại hỏi đã trả chưa ---------- */
@@ -282,6 +290,22 @@ function skipBox(id,r,el){const b=$(id);if(!r)return;if(!b.hidden){b.hidden=true
     if(el==='rt-msg')rtCursor(r);RTJ=null;render();if(el==='rt-msg')rtRender();else openItem(r.code);msg(el,`Đã ghi: ${r.code.slice(-5)} không thu${why?' — '+why:''}.`,'okm')};
   b.querySelector('.chips2').onclick=e=>{const x=e.target.closest('button');if(x)go(x.dataset.w)};
   $(id+'-ok').onclick=()=>go($(id+'-t').value.trim())}
+/* ---------- Chấm nhiều nhà, cộng dồn ---------- */
+let CK=new Set(),CKK='',armCk=0;
+function ckLoad(){const k='cham_'+(V&&V.ky||'');if(k!==CKK){CKK=k;CK=new Set(ls.get(k,[])||[])}if(V)for(const c of [...CK])if(!V.rows.some(r=>r.code===c))CK.delete(c)}
+function ckSave(){ls.set(CKK,[...CK])}
+function ckToggle(c){ckLoad();CK.has(c)?CK.delete(c):CK.add(c);ckSave();armCk=0;render();if(RT&&MODE==='route'&&RTV==='list'){const y=scrollY;rtRender();scrollTo(0,y)}ckBar()}
+function ckBar(){ckLoad();const b=$('ck-bar');if(!CK.size||!V){b.hidden=true;document.body.classList.remove('ckon');return}
+  const rs=V.rows.filter(r=>CK.has(r.code)),sum=rs.reduce((t,r)=>t+r.amount,0),todo=rs.filter(r=>!r.done&&!r.skip);
+  b.hidden=false;document.body.classList.add('ckon');
+  b.innerHTML=`<div>☑ Đã chấm <b>${rs.length}</b> nhà<br><b>${dots(sum)}</b></div><div style="display:flex;gap:6px">${todo.length?`<button id="ck-done" style="background:var(--ok);color:#fff">${armCk?'Bấm lần nữa':'✓ Đã thu '+todo.length+' nhà'}</button>`:''}<button id="ck-clr" style="background:var(--panel);color:var(--ink,inherit)">Bỏ chấm</button></div>`;
+  $('ck-clr').onclick=()=>{CK.clear();ckSave();armCk=0;render();if(RT&&MODE==='route')rtRender();ckBar()};
+  if(todo.length)$('ck-done').onclick=async()=>{if(!armCk){armCk=1;setTimeout(()=>{armCk=0;ckBar()},8000);ckBar();return}armCk=0;
+    let ok=0,off=0,err='';for(const r of todo){const at=stamp(new Date());
+      try{V=await call('done',{pin:PIN,ky:V.ky,code:r.code,name:r.name||''});ok++;if(HAS&&Native.unschedule)Native.unschedule(r.code)}
+      catch(e){if(/kết nối|mạng|lỗi \d/i.test(e.message)){Q.push({a:'done',ky:V.ky,code:r.code,name:r.name||'',at});off++}else{err=e.message;break}}}
+    ls.set('view',V);ls.set('queue',Q);CK.clear();ckSave();render();if(RT&&MODE==='route')rtRender();ckBar();
+    msg(MODE==='route'&&RT?'rt-msg':'main-msg',`Đã báo thu ${ok+off} nhà${off?` (${off} nhà lưu trên máy, gửi khi có mạng)`:''}${err?' — dừng vì: '+err:''}.`,err?'err':'okm')};}
 /* ---------- Khách nợ: gửi anh Sơn thanh toán trước ---------- */
 let armOwe=0;
 async function oweGo(r,el,btn){if(!r)return;if(armOwe!==r.code){armOwe=r.code;setTimeout(()=>{if(armOwe===r.code)armOwe=0},8000);
@@ -485,9 +509,9 @@ function rtRender(){if(!V)return;const L=rtList();if(RT&&!L.find(x=>x.t===RT))RT
     $('rt-card').innerHTML=`<button class="btn ok big" id="rt-start"${nx?'':' disabled'}>${nx?`▶ ${done.length?'Tiếp':'Bắt đầu'}: nhà ${esc(nx.r.code.slice(-5))}${nx.r.name?' · '+esc(nx.r.name):''}`:'Đã đi hết tuyến 🎉'}</button>
       <div class="muted" style="margin:4px 2px">Còn ${left.length} nhà · ${dots(left.reduce((t,r)=>t+r.amount,0))} — bấm vào nhà để xem chi tiết</div>
       <div class="list">${rows.map(r=>{const st=r.done?'<span class="pill ok">đã thu</span>':r.skip?'<span class="pill late">không thu</span>':r.owe?'<span class="pill ow">🕓 nợ</span>':r.appt?`<span class="pill ap">⏰ ${esc(r.appt.slice(11))}</span>`:s.skip.includes(r.code)?'<span class="pill late">vắng</span>':'';
-        return `<button class="item${r.done||r.skip?' done':''}${nx&&nx.r===r?' nx':''}" data-rc="${esc(r.code)}"><div><div class="c">${r.ord?`<span class="stt">${r.ord}</span> `:''}${esc(r.code.slice(0,-5))}<b>${esc(r.code.slice(-5))}</b>${r.geo?' <span class="pill geo">📍</span>':''}</div><div class="n">${r.name?esc(r.name):'&nbsp;'}${r.addr?' · '+esc(r.addr):''} ${st}</div></div><div class="a">${dots(r.amount)}</div></button>`}).join('')}</div>`;
+        const on=CK.has(r.code);return `<button class="item${r.done||r.skip?' done':''}${nx&&nx.r===r?' nx':''}${on?' cked':''}" data-rc="${esc(r.code)}"><span class="ck${on?' on':''}" data-ck="${esc(r.code)}">${on?'☑':'Chấm'}</span><div style="flex:1;min-width:0"><div class="c">${r.ord?`<span class="stt">${r.ord}</span> `:''}${esc(r.code.slice(0,-5))}<b>${esc(r.code.slice(-5))}</b>${r.geo?' <span class="pill geo">📍</span>':''}</div><div class="n">${r.name?esc(r.name):'&nbsp;'}${r.addr?' · '+esc(r.addr):''} ${st}</div></div><div class="a">${dots(r.amount)}</div></button>`}).join('')}</div>`;
     $('rt-start').onclick=()=>{RTV='card';RTJ=null;rtRender();window.scrollTo({top:0})};
-    $('rt-card').querySelector('.list').onclick=e=>{const b=e.target.closest('[data-rc]');if(!b)return;const r=rows.find(x=>x.code===b.dataset.rc);if(!r)return;
+    $('rt-card').querySelector('.list').onclick=e=>{const k=e.target.closest('[data-ck]');if(k){ckToggle(k.dataset.ck);return}const b=e.target.closest('[data-rc]');if(!b)return;const r=rows.find(x=>x.code===b.dataset.rc);if(!r)return;
       RTSH=r.code;ls.set('rtSh',RTSH);if(r.done||r.skip){openItem(r.code);return}RTJ=r.code;RTJN=false;RTV='card';rtRender();window.scrollTo({top:0})};
     if(RTFIRST&&!$('v-main').hidden&&RTSH){RTFIRST=false;rtFocus(`#rt-card [data-rc="${CSS.escape(RTSH)}"]`)}
     return}
