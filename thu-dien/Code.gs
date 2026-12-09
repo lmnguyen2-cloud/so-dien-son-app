@@ -7,7 +7,8 @@
 const MA_QUAN_LY = 'doi-ma-quan-ly';
 const P = PropertiesService.getScriptProperties();
 const TZ = 'Asia/Ho_Chi_Minh';
-const HEAD = ['Kỳ', 'Mã KH', 'Tên KH', 'Số tiền', 'Trạng thái', 'Giờ thu', 'Ghi chú', 'Địa chỉ', 'Tọa độ nhà', 'Hẹn', 'Nơi thu', 'Vắng', 'Gửi sổ', 'Trả VTP', 'Tuyến', 'Thứ tự'];
+const HEAD = ['Kỳ', 'Mã KH', 'Tên KH', 'Số tiền', 'Trạng thái', 'Giờ thu', 'Ghi chú', 'Địa chỉ', 'Tọa độ nhà', 'Hẹn', 'Nơi thu', 'Vắng', 'Gửi sổ', 'Trả VTP', 'Tuyến', 'Thứ tự', 'Tiền nợ', 'Vào sổ'];
+const C_TUYEN = 14, C_NO = 16, C_SO = 17;   // chỉ số cột (0-based) Tuyến · Tiền nợ · Vào sổ
 const DONE = 'Đã thu';
 const SKIP = 'Không thu';
 const PAID = 'Đã TT (sổ)';   // sổ tổng tháng đã tính % (cột D + E) → cước về 0, app đại lý ẩn mã
@@ -98,9 +99,9 @@ function layout_(src, ky, keep) {
     if (keep && kyTxt_(r[0]) === ky) o.row = r; });
   const codes = Object.keys(R).sort((a, b) => (R[a].o || 1e9) - (R[b].o || 1e9) || a.localeCompare(b));
   const out = codes.map(c => { const q = R[c], o = old[c] || {}, k = o.row;
-    const row = k ? k.slice(0, HEAD.length) : [ky, c, '', '', '', '', '', '', '', '', '', '', '', '', '', ''];
+    const row = k ? k.slice(0, HEAD.length) : Array(HEAD.length).fill('');
     row[0] = ky; row[1] = c; row[2] = o.name || q.name || ''; row[7] = o.addr || q.addr || ''; row[8] = o.geo || '';
-    row[HEAD.length - 2] = q.t; row[HEAD.length - 1] = q.o || ''; return row; });
+    row[C_TUYEN] = q.t; row[C_TUYEN + 1] = q.o || ''; return row; });
   const n = s.getLastRow(); if (n > 1) s.getRange(2, 1, n - 1, HEAD.length).clearContent();
   if (out.length) s.getRange(2, 1, out.length, HEAD.length).setValues(out);
   const f = fixed_(); if (!f.includes(src)) { f.push(src); P.setProperty('fixed', JSON.stringify(f)); }
@@ -109,11 +110,58 @@ function layout_(src, ky, keep) {
 function view_(a, ky) {
   const s = agentTab_(a.src), v = rows_(s); ky = ky || curKy_(v);
   const list = [], R = routes_(a.src);
-  v.forEach((r, i) => { if (kyTxt_(r[0]) === ky && String(r[1]).trim()) list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: +r[3] || 0, done: r[4] === DONE, paid: r[4] === PAID, skip: r[4] === SKIP, owe: r[4] === OWE, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]), absent: +r[11] || 0, sent: String(r[12] || ''), vtp: tTxt_(r[13]) }); });
-  for (let i = list.length - 1; i >= 0; i--) { const x = list[i]; if (!(x.amount > 0) && !x.done && !x.paid) list.splice(i, 1); }
+  v.forEach((r, i) => { if (kyTxt_(r[0]) !== ky || !String(r[1]).trim()) return; const wo = wasOwe_(r), owe = r[4] === OWE, done = r[4] === DONE;
+    // khách nợ: luôn hiện (kể cả sổ tổng đã làm / cước về 0) tới khi đại lý bấm Đã thu; đã thu + sổ tổng đã làm → ẩn
+    if (wo && done && soPaidNote_(r)) return;
+    list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: (+r[3] || 0) || (wo ? +r[C_NO] || 0 : 0), done, paid: r[4] === PAID, skip: r[4] === SKIP, owe, owed: wo, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]), absent: +r[11] || 0, sent: String(r[12] || ''), vtp: tTxt_(r[13]), so: /^Vào sổ/.test(String(r[C_SO] || '')) ? String(r[C_SO]) : '' }); });
+  for (let i = list.length - 1; i >= 0; i--) { const x = list[i]; if (!(x.amount > 0) && !x.done && !x.paid && !x.owe) list.splice(i, 1); }
   list.forEach(x => { const q = R[x.code.toUpperCase()]; if (q) { x.route = q.t; x.ord = q.o; if (!x.name && q.name) x.name = q.name; if (!x.addr && q.addr) x.addr = q.addr; } });
   return { agent: { name: a.name, src: a.src, phone: a.phone }, ky, rows: list };
 }
+const wasOwe_ = r => r[4] === OWE || +r[C_NO] > 0 || / NO /.test(' ' + String(r[12] || '') + ' ');
+const soPaidNote_ = r => /Sổ tổng: /.test(String(r[6] || ''));
+// ---------- tự ghi mã đã thu vào sổ tổng (để khách thanh toán luôn) ----------
+// mức tối thiểu theo nguồn (anh Sơn 10/12): THUAN ≥199k · HUNG ≥200k · KHA, SANG ≥250k · HUY, TUNG ≥300k · TRI, NAM ≥400k. Đổi bằng property 'soMin' (JSON).
+const SO_MIN = { THUAN: 199000, HUNG: 200000, KHA: 250000, SANG: 250000, HUY: 300000, TUNG: 300000, TRI: 400000, NAM: 400000 };
+function soMin_(src) { let m = SO_MIN; try { const x = JSON.parse(P.getProperty('soMin') || 'null'); if (x) m = x; } catch (e) { } return m[src] == null ? null : +m[src]; }
+function tierOf_(src, day) { if (src === 'HUY') return 3; if (src === 'HUNG' || src === 'TUNG') return 2; return ['KHA', 'SANG', 'THUAN', 'TRI', 'NAM'].includes(src) && day <= 4 ? 3 : 2; }
+function fRate_(a, t) { if (a < 400000) return 0.005; if (t == 2) return 0.006; return a < 1000000 ? 0.006 : 0.01; }
+function soSheet_() { const id = soId_(); if (!id) throw new Error('chưa có link sổ tổng'); return SpreadsheetApp.openById(id).getSheets()[0]; }
+// chèn 1 mã vào lô "NGUỒN d.m.yy" của sổ tổng (xếp tiền tăng dần trong lô; lô mới thì chèn trước dòng tổng), ghi cột F theo bậc
+function soAdd_(src, code, amt) {
+  const s = soSheet_(), last = s.getLastRow(), v = last ? s.getRange(1, 1, last, 3).getValues() : [], f = last ? s.getRange(1, 3, last, 1).getFormulas() : [];
+  code = String(code).trim().toUpperCase();
+  if (v.some(r => String(r[1]).trim().toUpperCase() === code)) return 'Có sẵn trong sổ';
+  let tr = 0; for (let i = last - 1; i >= 0; i--) if (/^=SUM\(/i.test(f[i][0])) { tr = i + 1; break; }
+  const lot = src + ' ' + lotDay_(), day = +Utilities.formatDate(new Date(), TZ, 'dd'), isLot = r => String(r[0]).trim().toUpperCase() === lot && /^[A-Z]{2}\d{8,}/.test(String(r[1]).trim());
+  let first = 0, lastL = 0; v.forEach((r, i) => { if (isLot(r) && (!tr || i + 1 < tr)) { if (!first) first = i + 1; lastL = i + 1; } });
+  let at;
+  if (first) { at = lastL + 1; for (let i = first; i <= lastL; i++) if (isLot(v[i - 1]) && +v[i - 1][2] > amt) { at = i; break; } }
+  else at = tr || last + 1;
+  if (at <= last) s.insertRowBefore(at);
+  if (at > 1) s.getRange(at - 1, 1, 1, 7).copyTo(s.getRange(at, 1, 1, 7), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+  s.getRange(at, 1, 1, 4).setBackground(null); s.getRange(at, 3).setNumberFormat('#,##0'); s.getRange(at, 5, 1, 2).setNumberFormat('0.0%');
+  s.getRange(at, 1, 1, 3).setValues([[lot, code, amt]]); s.getRange(at, 6).setValue(fRate_(amt, tierOf_(src, day)));
+  if (tr) { const ntr = tr + 1; s.getRange(ntr, 3).setFormula('=SUM(C1:C' + (ntr - 1) + ')'); if (/^=SUM\(/i.test(s.getRange(ntr, 7).getFormula())) s.getRange(ntr, 7).setFormula('=SUM(G1:G' + (ntr - 1) + ')'); }
+  else { const ntr = at + 1; s.getRange(ntr, 3).setFormula('=SUM(C1:C' + at + ')'); s.getRange(ntr, 7).setFormula('=SUM(G1:G' + at + ')'); s.getRange(ntr, 3, 1, 5).setNumberFormat('#,##0'); }
+  return 'Vào sổ ' + lot + ' ' + now_().slice(11);
+}
+// gỡ mã đã tự ghi khỏi sổ tổng (khi đại lý hủy "đã thu" / trả VTP) — chỉ khi chưa có khách (D, E, H trống)
+function soDel_(code) {
+  const s = soSheet_(), last = s.getLastRow(), v = last ? s.getRange(1, 1, last, 8).getValues() : []; code = String(code).trim().toUpperCase();
+  for (let i = 0; i < v.length; i++) if (String(v[i][1]).trim().toUpperCase() === code) {
+    if (String(v[i][3]).trim() || String(v[i][4]).trim() || String(v[i][7]).trim()) throw new Error('Mã đã giao khách trên sổ tổng (' + (String(v[i][3]).trim() || String(v[i][7]).trim()) + '), không hủy được — báo anh Sơn');
+    s.deleteRow(i + 1); return true; }
+  return false;
+}
+// sau khi đại lý bấm Đã thu: đủ mức thì tự ghi vào sổ tổng; lỗi thì ghi "Lỗi sổ" để thử lại khi đồng bộ
+function soAuto_(src, s, i, r) {
+  const amt = +r[3] || 0, min = soMin_(src); if (min == null || amt < min || wasOwe_(r) || String(r[C_SO] || '').trim() && !/^Lỗi sổ/.test(String(r[C_SO]))) return;
+  let t; try { t = soAdd_(src, r[1], amt); } catch (e) { t = 'Lỗi sổ: ' + String(e.message).slice(0, 80); }
+  s.getRange(i, C_SO + 1).setValue(t); return t;
+}
+function soUndo_(s, i, r) { if (/^Vào sổ/.test(String(r[C_SO] || ''))) soDel_(r[1]); if (String(r[C_SO] || '').trim()) s.getRange(i, C_SO + 1).setValue(''); }
+
 // ---------- đối chiếu sổ tổng tháng ----------
 function soId_() { const m = String(P.getProperty('so') || '').match(/\/d\/([a-zA-Z0-9_-]{20,})/) || String(P.getProperty('so') || '').match(/^([a-zA-Z0-9_-]{20,})$/); return m ? m[1] : ''; }
 function sync_(force) {
@@ -126,7 +174,10 @@ function sync_(force) {
   v.forEach(r => { const c = String(r[1]).trim().toUpperCase(), d = String(r[3]).trim(); if (/^[A-Z]{2}\d{8,}/.test(c) && d && String(r[4]).trim() !== '') paid[c] = d; });
   let marked = 0;
   agents_().forEach(a => { const s = agentTab_(a.src), rows = rows_(s), ky = curKy_(rows);
-    rows.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (kyTxt_(r[0]) !== ky || r[4] === DONE || r[4] === PAID || r[4] === OWE || !paid[c]) return;
+    rows.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (kyTxt_(r[0]) !== ky) return;
+      if (r[4] === DONE && /^Lỗi sổ/.test(String(r[C_SO] || ''))) soAuto_(a.src, s, i + 2, r);
+      if (paid[c] && (r[4] === OWE || (r[4] === DONE && wasOwe_(r))) && !soPaidNote_(r)) { s.getRange(i + 2, 7).setValue(String(r[6] ? r[6] + ' · ' : '') + 'Sổ tổng: ' + paid[c] + ' đã làm'); return; }
+      if (r[4] === DONE || r[4] === PAID || r[4] === OWE || !paid[c]) return;
       s.getRange(i + 2, 4, 1, 4).setValues([[0, PAID, now_(), String(r[6] ? r[6] + ' · ' : '') + 'Sổ tổng: ' + paid[c] + ' đã làm, cước cũ ' + r[3]]]); marked++; }); });
   P.setProperty('syncInfo', JSON.stringify({ at: now_(), marked, paid: Object.keys(paid).length }));
   return { marked, paid: Object.keys(paid).length };
@@ -145,7 +196,7 @@ const API = {
   done(b) {
     const a = agentByPin_(b.pin);
     return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code);
-      if (x.r[4] !== DONE) s.getRange(x.i, 5, 1, 2).setValues([[DONE, now_()]]);
+      if (x.r[4] !== DONE) { s.getRange(x.i, 5, 1, 2).setValues([[DONE, now_()]]); soAuto_(a.src, s, x.i, x.r); }
       const g = geo_(b.lat, b.lng); if (g) { s.getRange(x.i, 11).setValue(g); if (!String(x.r[8]).trim()) s.getRange(x.i, 9).setValue(g); }
       if (String(x.r[9]).trim()) s.getRange(x.i, 10).setValue('');
       if (b.name != null && String(b.name).trim() && !String(x.r[2]).trim()) s.getRange(x.i, 3).setValue(String(b.name).trim());
@@ -155,6 +206,7 @@ const API = {
   vtp(b) {
     const a = agentByPin_(b.pin);
     return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code), t = now_();
+      soUndo_(s, x.i, x.r);
       if (x.r[4] !== DONE && x.r[4] !== PAID) s.getRange(x.i, 5, 1, 2).setValues([[DONE, t]]);
       s.getRange(x.i, 14).setValue(t);
       if (String(x.r[9]).trim()) s.getRange(x.i, 10).setValue('');
@@ -175,6 +227,7 @@ const API = {
     const a = agentByPin_(b.pin);
     return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code);
       if (String(x.r[12] || '').trim()) throw new Error('Mã đã gửi anh Sơn (' + x.r[12] + '), không hủy được — báo anh Sơn');
+      soUndo_(s, x.i, x.r);
       s.getRange(x.i, 5, 1, 2).setValues([['', '']]);
       s.getRange(x.i, 7).setValue(x.r[4] === SKIP ? '' : String(x.r[6] ? x.r[6] + ' · ' : '') + 'Hủy thu ' + now_());
       return view_(a, b.ky); });
@@ -229,7 +282,7 @@ const API = {
       if (String(x.r[12] || '').trim()) throw new Error('Mã đã gửi anh Sơn rồi (' + x.r[12] + ')');
       if (!(+x.r[3] > 0)) throw new Error('Mã chưa có cước');
       const lot = a.src + ' ' + lotDay_() + ' NO', t = now_();
-      s.getRange(x.i, 5, 1, 2).setValues([[OWE, t]]); s.getRange(x.i, 13).setValue(lot + ' ' + t.slice(11));
+      s.getRange(x.i, 5, 1, 2).setValues([[OWE, t]]); s.getRange(x.i, 13).setValue(lot + ' ' + t.slice(11)); s.getRange(x.i, C_NO + 1).setValue(+x.r[3]);
       const ib = inboxTab_(); ib.getRange(ib.getLastRow() + 1, 1, 1, 7).setValues([[t, a.src, lot, c, +x.r[3], a.name, '']]);
       return view_(a, b.ky); });
   },

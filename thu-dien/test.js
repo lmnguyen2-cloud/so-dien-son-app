@@ -112,4 +112,27 @@ r = call({ a: 'undo', pin: '2222', ky: '02/2027', code: 'PB11070000002' }); { co
   v = call({ a: 'done', pin: '2222', ky: '01/2027', code: 'PB11070000501' }); const d = v.rows.find(x => x.code === 'PB11070000501');
   eq([d.done, d.owe, /NO/.test(d.sent)], [true, false, true], 'owe → done');
   const sd = call({ a: 'send', pin: '2222', codes: ['PB11070000501'] }); eq(sd.n, 0, 'owe not resent'); }
+
+// tự ghi sổ tổng khi đã thu (đủ mức theo nguồn) + khách nợ không ẩn tới khi đã thu
+{ const sh = so.getSheets()[0]; sh.d.length = 0;
+  sh.getRange(1, 1, 3, 7).setValues([['HUNG 1.2.27', 'PB11070000900', 500000, '', '', 0.006, ''], ['KHA 1.2.27', 'PB11070000901', 300000, 'HT', 0.012, 0.005, '=C2*(E2-F2)'], ['', '', '=SUM(C1:C2)', '', '', '', '=SUM(G1:G2)']]);
+  const dd2 = new Date(), LK = 'KHA ' + dd2.getDate() + '.' + (dd2.getMonth() + 1) + '.' + String(dd2.getFullYear()).slice(2), ky = '02/2027';
+  call({ a: 'push', key: KEY, src: 'KHA', ky, rows: [['PB11070000601', 600000], ['PB11070000602', 260000], ['PB11070000603', 249000], ['PB11070000604', 1200000], ['PB11070000605', 300000]] });
+  let v = call({ a: 'done', pin: '2222', ky, code: 'PB11070000601' }); eq(/^Vào sổ KHA /.test(v.rows.find(x => x.code === 'PB11070000601').so), true, 'auto so');
+  call({ a: 'done', pin: '2222', ky, code: 'PB11070000602' }); call({ a: 'done', pin: '2222', ky, code: 'PB11070000603' }); call({ a: 'done', pin: '2222', ky, code: 'PB11070000604' });
+  const t3 = dd2.getDate() <= 4;
+  eq(sh.d.filter(r => r[1]).map(r => [r[0] === LK ? 'LK' : r[0], String(r[1]).slice(-3), r[2], r[5]]),
+    [['HUNG 1.2.27', '900', 500000, 0.006], ['KHA 1.2.27', '901', 300000, 0.005], ['LK', '602', 260000, 0.005], ['LK', '601', 600000, 0.006], ['LK', '604', 1200000, t3 ? 0.01 : 0.006]], 'so rows sorted, <250k skipped');
+  eq([sh.d[5][2], sh.d[5][6]], ['=SUM(C1:C5)', '=SUM(G1:G5)'], 'total moved');
+  v = call({ a: 'undo', pin: '2222', ky, code: 'PB11070000602' }); eq([sh.d.some(r => r[1] === 'PB11070000602'), v.rows.find(x => x.code === 'PB11070000602').so], [false, ''], 'undo removes from so');
+  sh.d.find(r => r[1] === 'PB11070000601')[3] = 'MINGDUY';
+  try { call({ a: 'undo', pin: '2222', ky, code: 'PB11070000601' }); eq(1, 0, 'undo taken'); } catch (e) { eq(/đã giao khách/.test(e.message), true, 'undo taken blocked'); }
+  v = call({ a: 'vtp', pin: '2222', ky, code: 'PB11070000604' }); eq([sh.d.some(r => r[1] === 'PB11070000604'), v.rows.find(x => x.code === 'PB11070000604').vtp !== ''], [false, true], 'vtp removes from so');
+  // khách nợ: sổ đã làm vẫn hiện; đã thu → ẩn
+  call({ a: 'owe', pin: '2222', ky, code: 'PB11070000605' });
+  sh.getRange(sh.getLastRow() + 1, 1, 1, 5).setValues([['KHA x', 'PB11070000605', 300000, 'THANH', 0.012]]);
+  call({ a: 'setSo', key: KEY, link: 'https://docs.google.com/spreadsheets/d/' + SOID + '/edit' });
+  v = call({ a: 'login', pin: '2222', ky }); let o = v.rows.find(x => x.code === 'PB11070000605'); eq([!!o, o && o.owe, o && o.amount], [true, true, 300000], 'owe visible after so paid');
+  v = call({ a: 'done', pin: '2222', ky, code: 'PB11070000605' }); eq(v.rows.some(x => x.code === 'PB11070000605'), false, 'owe done + so paid → hidden');
+  eq(call({ a: 'report', pin: '2222' }).days.some(d => d.items.some(i => i[0] === 'PB11070000605')), true, 'still in report'); }
 console.log(ok ? 'TẤT CẢ OK' : 'CÓ LỖI'); process.exit(ok ? 0 : 1);

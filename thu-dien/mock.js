@@ -6,6 +6,7 @@ function makeEnv() {
     const sh = {
       d, getName: () => nm, setName: n => { nm = n; }, setFrozenRows() { },
       getLastRow: () => { for (let i = d.length; i > 0; i--) if ((d[i - 1] || []).some(x => x !== '' && x != null)) return i; return 0; },
+      insertRowBefore(i) { d.splice(i - 1, 0, []); }, deleteRow(i) { d.splice(i - 1, 1); },
       getRange(r, c, nr, nc) {
         if (typeof r === 'string') return { setNumberFormat() { return this; } };
         nr = nr || 1; nc = nc || 1;
@@ -15,7 +16,9 @@ function makeEnv() {
           setValues(v) { v.forEach((row, i) => row.forEach((x, j) => { const [R, k] = cell(i, j); R[k] = x; })); return this; },
           setValue(x) { const [R, k] = cell(0, 0); R[k] = x; return this; },
           clearContent() { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { const [R, k] = cell(i, j); R[k] = ''; } return this; },
-          setFontWeight() { return this; }, setNumberFormat() { return this; }
+          setFontWeight() { return this; }, setNumberFormat() { return this; }, setBackground() { return this; }, copyTo() { return this; },
+          getFormulas() { return this.getValues().map(r => r.map(x => typeof x === 'string' && x[0] === '=' ? x : '')); },
+          getFormula() { return this.getFormulas()[0][0]; }, setFormula(x) { return this.setValue(x); }
         };
       }
     };
@@ -31,7 +34,7 @@ function makeEnv() {
   return {
     props, books,
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
-    SpreadsheetApp: { create: t => mkBook(t), openById: id => { if (!books[id]) throw new Error('no'); return books[id]; } },
+    SpreadsheetApp: { CopyPasteType: { PASTE_FORMAT: 'f' }, create: t => mkBook(t), openById: id => { if (!books[id]) throw new Error('no'); return books[id]; } },
     LockService: { getScriptLock: () => ({ waitLock() { }, releaseLock() { } }) },
     Utilities: { formatDate: (d, tz, f) => f.replace('dd', pad(d.getDate())).replace('MM', pad(d.getMonth() + 1)).replace('yyyy', d.getFullYear()).replace('HH', pad(d.getHours())).replace('mm', pad(d.getMinutes())) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ t, setMimeType() { return this; } }) }
