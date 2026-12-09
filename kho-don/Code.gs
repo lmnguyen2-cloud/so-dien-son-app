@@ -26,8 +26,16 @@ function book_() {
 function sheet_() { return book_().getSheets()[0]; }
 // % khách theo tab "Bang %" (Thời gian · Khách · Tín dụng % · VTS %) — dòng mới nhất của mỗi khách
 const norm_ = x => String(x || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/Đ/g, 'D').replace(/\s+/g, '');
+// Cột E "Từ mệnh giá": nhiều dòng cùng khách + cùng Thời gian = 1 bộ mức theo mệnh giá (dòng cuối của khách quyết định bộ nào đang dùng)
 function rates_() { const s = book_().getSheetByName('Bang %'), o = {}; if (!s || s.getLastRow() < 2) return o;
-  s.getRange(2, 1, s.getLastRow() - 1, 4).getValues().forEach(r => { const k = norm_(r[1]); if (k) o[k] = { td: r[2] === '' ? null : +r[2], vts: r[3] === '' ? null : +r[3] }; }); return o; }
+  const tk = x => x instanceof Date ? x.getTime() : String(x), num = x => x === '' || x == null ? null : +x;
+  const v = s.getRange(2, 1, s.getLastRow() - 1, Math.max(4, Math.min(5, s.getLastColumn()))).getValues(), last = {};
+  v.forEach(r => { const k = norm_(r[1]); if (k) last[k] = tk(r[0]); });
+  v.forEach(r => { const k = norm_(r[1]); if (!k || tk(r[0]) !== last[k]) return; const t = { from: +r[4] || 0, td: num(r[2]), vts: num(r[3]) };
+    const x = o[k] = o[k] || { tiers: [] }; x.tiers = x.tiers.filter(y => y.from !== t.from).concat([t]).sort((a, b) => a.from - b.from); });
+  Object.keys(o).forEach(k => { const b = o[k].tiers[0]; o[k].td = b.td; o[k].vts = b.vts; }); return o; }
+// % theo loại + mệnh giá đơn: lấy bậc có "từ" lớn nhất ≤ số tiền
+function rateAt_(rt, ty, amount) { if (!rt || !ty) return null; let p = null; (rt.tiers || []).forEach(t => { if (amount >= t.from && t[ty.toLowerCase()] != null) p = t[ty.toLowerCase()]; }); return p; }
 const pctTxt_ = n => String(Math.round(n * 100) / 100).replace('.', ',');
 function clearDI_(s, i) { s.getRange(i + 1, 4).setValue(''); s.getRange(i + 1, 9).setValue(''); }
 function readAll_(s) { const last = s.getLastRow(); return last ? s.getRange(1, 1, last, 8).getValues() : []; }
@@ -102,7 +110,7 @@ function view_(a, s, v, r) {
   const bands = [[0, 500000, '≤500K'], [500000, 1000000, '500K–1Tr'], [1000000, 2000000, '1Tr–2Tr'], [2000000, 4000000, '2Tr–4Tr'], [4000000, 1e12, '>4Tr']]
     .map(b => { const x = st.filter(o => o.amount >= b[0] && o.amount < b[1]); return { t: b[2], n: x.length, sum: x.reduce((t, o) => t + o.amount, 0) }; });
   const rt = rates_()[a.d] || {};
-  return { name: a.name || a.d, d: a.d, rate: +a.rate || 0, td: rt.td, vts: rt.vts, limit: +a.limit || 0, open: c.open !== false, hold: c.hold || 60,
+  return { name: a.name || a.d, d: a.d, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, open: c.open !== false, hold: c.hold || 60,
     stock: { n: st.length, sum: st.reduce((t, o) => t + o.amount, 0), bands }, mine: mine_(r, a), now: Date.now() };
 }
 function agentInfo(pin) {
@@ -113,7 +121,7 @@ function agentTake(pin, q) {
   const a = agentByPin_(pin), c = cfg_();
   if (c.open === false) throw new Error('Kho đang tạm đóng, anh/chị liên hệ chủ kho.');
   const target = Math.round(+q.target || 0), k = Math.round(+q.k || 0), mn = +q.min || 0, mx = +q.max || 0, ty = q.ty === 'TD' || q.ty === 'VTS' ? q.ty : '';
-  const rt = rates_()[a.d] || {}, p = ty ? rt[ty.toLowerCase()] : null, itag = p != null ? ty + ' ' + pctTxt_(p) + '%' : (ty || '');
+  const rt = rates_()[a.d] || {}, tagOf = amt => { const p = rateAt_(rt, ty, amt); return { p: p, t: p != null ? ty + ' ' + pctTxt_(p) + '%' : (ty || '') }; };
   if (!(target > 0)) throw new Error('Nhập số tiền cần lấy');
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
@@ -124,7 +132,7 @@ function agentTake(pin, q) {
     const pick = pickSet_(pool, target, k);
     if (!pick.length) throw new Error('Kho không còn bộ đơn phù hợp — thử số tiền khác hoặc nới dải tiền.');
     const now = Date.now();
-    pick.forEach(o => { s.getRange(o.row, 4).setValue(a.d); if (itag) s.getRange(o.row, 9).setValue(itag); r[o.code] = { a: a.d, t: now, s: 'hold', amount: o.amount, lot: o.lot, ty: ty, p: p }; v[o.row - 1][3] = a.d; });
+    pick.forEach(o => { const g = tagOf(o.amount); s.getRange(o.row, 4).setValue(a.d); if (g.t) s.getRange(o.row, 9).setValue(g.t); r[o.code] = { a: a.d, t: now, s: 'hold', amount: o.amount, lot: o.lot, ty: ty, p: g.p }; v[o.row - 1][3] = a.d; });
     saveRes_(r);
     return Object.assign(view_(a, s, v, r), { picked: pick.map(o => o.code) });
   } finally { lock.releaseLock(); }

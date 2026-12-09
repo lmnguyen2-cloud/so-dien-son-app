@@ -29,12 +29,12 @@ function doPost(e) {
     if (b.action === 'check') return out_({ ok: true, found: lookup_(b.codes || []) });
     if (b.action === 'insert') return out_(insert_(b.rows || []));
     if (b.action === 'stock') return out_(stock_());
-    if (b.action === 'assign') return out_(assign_(b.codes || [], b.name || '', b.itag || ''));
+    if (b.action === 'assign') return out_(assign_(b.codes || [], b.name || '', b.itag || '', b.itags || null));
     if (b.action === 'byname') return out_(byname_(b.name, b.lot));
     if (b.action === 'lots') return out_(lots_());
     if (b.action === 'lot') return out_(lot_(b.lot));
     if (b.action === 'settle') return out_(settle_(b.name, b.rows || []));
-    if (b.action === 'draft') return out_(draft_(b.codes || [], b.name || '', b.itag || ''));
+    if (b.action === 'draft') return out_(draft_(b.codes || [], b.name || '', b.itag || '', b.itags || null));
     if (b.action === 'allcodes') { const sh = sheet_(), n = sh.getLastRow(); return out_({ ok: true, name: book_().getName(), rows: n ? sh.getRange(1, 1, n, 3).getValues().filter(r => r[1] !== '').map(r => [String(r[0]), String(r[1]), +r[2] || 0]) : [] }); }
     if (b.action === 'rates') return out_(rates_());
     if (b.action === 'ratesSet') return out_(ratesSet_(b.rows || []));
@@ -104,7 +104,7 @@ function stock_() {
 }
 
 // Ghi tên khách vào cột D cho các mã đang trống (không tô xanh, không ghi E — đợi khách làm xong)
-function assign_(codes, name, itag) {
+function assign_(codes, name, itag, itags) {
   name = String(name).trim().toUpperCase();
   if (!name) return { ok: false, err: 'Chưa có tên khách' };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
@@ -116,7 +116,7 @@ function assign_(codes, name, itag) {
     v.forEach((r, i) => { const c = String(r[0]).trim().toUpperCase(); if (!want[c]) return;
       const d = String(r[2]).trim();
       if (d && d.toUpperCase() !== name) { taken.push([c, d]); return; }
-      if (!d) { s.getRange(i + 1, 4).setValue(name); if (itag) s.getRange(i + 1, 9).setValue(itag); }
+      if (!d) { s.getRange(i + 1, 4).setValue(name); const it = (itags && itags[c]) || itag; if (it) s.getRange(i + 1, 9).setValue(it); }
       done.push(c); delete want[c]; });
     return { ok: true, name: book_().getName(), done: done.length, taken: taken, missing: Object.keys(want) };
   } finally { lock.releaseLock(); }
@@ -175,7 +175,7 @@ function ledgerAdd_(rows) { const s = ledgerSheet_(); rows.forEach(r => s.append
 
 // ===== Nháp (cột H): "HT 27/11 12:10" — giữ đơn đã gửi khách, chưa ghi D =====
 function stamp_() { return Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'dd/MM HH:mm'); }
-function draft_(codes, name, itag) {
+function draft_(codes, name, itag, itags) {
   name = strip_(name); if (!name) return { ok: false, err: 'Chưa có tên khách' };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
@@ -184,7 +184,7 @@ function draft_(codes, name, itag) {
     v.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (!want[c]) return; delete want[c];
       const d = String(r[3]).trim(), h = String(r[7]).trim();
       if (d || (h && strip_(h.split(' ')[0]) !== name)) { taken.push([c, d || h]); return; }
-      s.getRange(i + 1, 8, 1, 2).setValues([[tag, itag || '']]); s.getRange(i + 1, 1, 1, 4).setBackground('#fff2b3'); done++; });
+      s.getRange(i + 1, 8, 1, 2).setValues([[tag, (itags && itags[c]) || itag || '']]); s.getRange(i + 1, 1, 1, 4).setBackground('#fff2b3'); done++; });
     return { ok: true, name: book_().getName(), done: done, tag: tag, taken: taken, missing: Object.keys(want) };
   } finally { lock.releaseLock(); }
 }
@@ -207,15 +207,21 @@ function undraft_(codes) {
 }
 
 // ===== % khách (tab "Bang %": Thời gian · Khách · Tín dụng % · VTS %) =====
-function rateSheet_() { const b = book_(); let s = b.getSheetByName('Bang %'); if (!s) { s = b.insertSheet('Bang %'); s.appendRow(['Thời gian', 'Khách', 'Tín dụng %', 'VTS %']); } return s; }
+function rateSheet_() { const b = book_(); let s = b.getSheetByName('Bang %'); if (!s) { s = b.insertSheet('Bang %'); s.appendRow(['Thời gian', 'Khách', 'Tín dụng %', 'VTS %', 'Từ mệnh giá']); } return s; }
+// cùng khách + cùng Thời gian = 1 bộ mức theo mệnh giá (cột E); dòng cuối của khách quyết định → [k, td, vts, lúc, tiers]
 function rates_() {
-  const s = rateSheet_(), n = s.getLastRow(), o = {};
-  if (n > 1) s.getRange(2, 1, n - 1, 4).getValues().forEach(r => { const k = strip_(r[1]); if (k) o[k] = [k, r[2], r[3], r[0] instanceof Date ? Utilities.formatDate(r[0], 'Asia/Ho_Chi_Minh', 'dd/MM/yyyy HH:mm') : String(r[0])]; });
+  const s = rateSheet_(), n = s.getLastRow(), o = {}, last = {}, num = x => x === '' || x == null ? null : +x;
+  const tt = x => x instanceof Date ? Utilities.formatDate(x, 'Asia/Ho_Chi_Minh', 'dd/MM/yyyy HH:mm') : String(x);
+  const V = n > 1 ? s.getRange(2, 1, n - 1, 5).getValues() : [];
+  V.forEach(r => { const k = strip_(r[1]); if (k) last[k] = tt(r[0]); });
+  V.forEach(r => { const k = strip_(r[1]); if (!k || tt(r[0]) !== last[k]) return; const f = +r[4] || 0, x = o[k] = o[k] || [k, null, null, last[k], []];
+    if (!f) { x[1] = num(r[2]); x[2] = num(r[3]); } else x[4] = x[4].filter(t => t.from !== f).concat([{ from: f, td: num(r[2]), vts: num(r[3]) }]).sort((a, b) => a.from - b.from); });
   const m = sheet_(); m.getRange(1, 4, m.getLastRow(), 1).getValues().forEach(r => { const k = strip_(r[0]); if (k && !/^TR[AẢ]DL/.test(k) && !o[k]) o[k] = [k, '', '', '']; });
   return { ok: true, name: book_().getName(), rows: Object.keys(o).map(k => o[k]) };
 }
 function ratesSet_(rows) {
   const s = rateSheet_(), at = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'dd/MM/yyyy HH:mm');
-  rows.forEach(r => s.appendRow([at, strip_(r[0]), r[1] == null ? '' : r[1], r[2] == null ? '' : r[2]]));
+  rows.forEach(r => { const ts = (r[3] || []).filter(t => t.from > 0); s.appendRow([at, strip_(r[0]), r[1] == null ? '' : r[1], r[2] == null ? '' : r[2], ts.length ? 0 : '']);
+    ts.forEach(t => s.appendRow([at, strip_(r[0]), t.td == null ? '' : t.td, t.vts == null ? '' : t.vts, t.from])); });
   return { ok: true, at: at };
 }

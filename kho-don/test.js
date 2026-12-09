@@ -17,3 +17,10 @@ a=S.agentInfo('5678');console.log('after expire duc',a.mine.length,'D duc left',
 try{S.agentInfo('0000')}catch(e){console.log('pin err:',e.message)}
 console.log(S.adminInfo(KEY).res.length);
 console.log('orphan I',env.rows.filter(r=>r[8]&&!r[3]).length)
+// % theo mệnh giá: DUCVENUS dưới 400k 1%, từ 400k 1,2%, từ 700k 1,3% (cùng Thời gian = 1 bộ); dòng cũ hơn bị bỏ
+env.bang.push(['01/12/2026 08:00','DUCVENUS',2,2,''],['09/12/2026 08:00','DUCVENUS',1,1,0],['09/12/2026 08:00','DUCVENUS',1.2,1.2,400000],['09/12/2026 08:00','DUCVENUS',1.3,1.3,700000]);
+{ S.adminRelease&&0; const rows0=env.rows.filter(r=>r[3]==='DUCVENUS').length;
+  const t=S.agentInfo('5678');console.log('tiers',JSON.stringify(t.tiers));
+  const v2=S.agentTake('5678',{target:1500000,k:3,ty:'TD',min:300000,max:900000});
+  const got=env.rows.filter(r=>v2.picked.includes(r[1])).map(r=>[r[2],r[8]]);console.log('tier I',JSON.stringify(got));
+  const bad=got.filter(([a,i])=>i!==(a<400000?'TD 1%':a<700000?'TD 1,2%':'TD 1,3%'));console.log(bad.length?'TIER FAIL':'TIER OK'); }

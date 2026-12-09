@@ -86,7 +86,7 @@ body.kb .brand,body.kb #nhap-warn{display:none!important}
 
 <div class="wrap">
 <header>
-  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.10</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
+  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.11</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
   <nav role="tablist">
     <button role="tab" data-tab="lo" aria-selected="false" id="t-lo">Nhận lô</button>
     <button role="tab" data-tab="bank" aria-selected="true" id="t-bank">Bank khách</button>
@@ -388,12 +388,12 @@ function doPost(e) {
     if (b.action === &#x27;check&#x27;) return out_({ ok: true, found: lookup_(b.codes || []) });
     if (b.action === &#x27;insert&#x27;) return out_(insert_(b.rows || []));
     if (b.action === &#x27;stock&#x27;) return out_(stock_());
-    if (b.action === &#x27;assign&#x27;) return out_(assign_(b.codes || [], b.name || &#x27;&#x27;, b.itag || &#x27;&#x27;));
+    if (b.action === &#x27;assign&#x27;) return out_(assign_(b.codes || [], b.name || &#x27;&#x27;, b.itag || &#x27;&#x27;, b.itags || null));
     if (b.action === &#x27;byname&#x27;) return out_(byname_(b.name, b.lot));
     if (b.action === &#x27;lots&#x27;) return out_(lots_());
     if (b.action === &#x27;lot&#x27;) return out_(lot_(b.lot));
     if (b.action === &#x27;settle&#x27;) return out_(settle_(b.name, b.rows || []));
-    if (b.action === &#x27;draft&#x27;) return out_(draft_(b.codes || [], b.name || &#x27;&#x27;, b.itag || &#x27;&#x27;));
+    if (b.action === &#x27;draft&#x27;) return out_(draft_(b.codes || [], b.name || &#x27;&#x27;, b.itag || &#x27;&#x27;, b.itags || null));
     if (b.action === &#x27;allcodes&#x27;) { const sh = sheet_(), n = sh.getLastRow(); return out_({ ok: true, name: book_().getName(), rows: n ? sh.getRange(1, 1, n, 3).getValues().filter(r =&gt; r[1] !== &#x27;&#x27;).map(r =&gt; [String(r[0]), String(r[1]), +r[2] || 0]) : [] }); }
     if (b.action === &#x27;rates&#x27;) return out_(rates_());
     if (b.action === &#x27;ratesSet&#x27;) return out_(ratesSet_(b.rows || []));
@@ -463,7 +463,7 @@ function stock_() {
 }
 
 // Ghi tên khách vào cột D cho các mã đang trống (không tô xanh, không ghi E — đợi khách làm xong)
-function assign_(codes, name, itag) {
+function assign_(codes, name, itag, itags) {
   name = String(name).trim().toUpperCase();
   if (!name) return { ok: false, err: &#x27;Chưa có tên khách&#x27; };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
@@ -475,7 +475,7 @@ function assign_(codes, name, itag) {
     v.forEach((r, i) =&gt; { const c = String(r[0]).trim().toUpperCase(); if (!want[c]) return;
       const d = String(r[2]).trim();
       if (d &amp;&amp; d.toUpperCase() !== name) { taken.push([c, d]); return; }
-      if (!d) { s.getRange(i + 1, 4).setValue(name); if (itag) s.getRange(i + 1, 9).setValue(itag); }
+      if (!d) { s.getRange(i + 1, 4).setValue(name); const it = (itags &amp;&amp; itags[c]) || itag; if (it) s.getRange(i + 1, 9).setValue(it); }
       done.push(c); delete want[c]; });
     return { ok: true, name: book_().getName(), done: done.length, taken: taken, missing: Object.keys(want) };
   } finally { lock.releaseLock(); }
@@ -534,7 +534,7 @@ function ledgerAdd_(rows) { const s = ledgerSheet_(); rows.forEach(r =&gt; s.app
 
 // ===== Nháp (cột H): &quot;HT 27/11 12:10&quot; — giữ đơn đã gửi khách, chưa ghi D =====
 function stamp_() { return Utilities.formatDate(new Date(), &#x27;Asia/Ho_Chi_Minh&#x27;, &#x27;dd/MM HH:mm&#x27;); }
-function draft_(codes, name, itag) {
+function draft_(codes, name, itag, itags) {
   name = strip_(name); if (!name) return { ok: false, err: &#x27;Chưa có tên khách&#x27; };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
@@ -543,7 +543,7 @@ function draft_(codes, name, itag) {
     v.forEach((r, i) =&gt; { const c = String(r[1]).trim().toUpperCase(); if (!want[c]) return; delete want[c];
       const d = String(r[3]).trim(), h = String(r[7]).trim();
       if (d || (h &amp;&amp; strip_(h.split(&#x27; &#x27;)[0]) !== name)) { taken.push([c, d || h]); return; }
-      s.getRange(i + 1, 8, 1, 2).setValues([[tag, itag || &#x27;&#x27;]]); s.getRange(i + 1, 1, 1, 4).setBackground(&#x27;#fff2b3&#x27;); done++; });
+      s.getRange(i + 1, 8, 1, 2).setValues([[tag, (itags &amp;&amp; itags[c]) || itag || &#x27;&#x27;]]); s.getRange(i + 1, 1, 1, 4).setBackground(&#x27;#fff2b3&#x27;); done++; });
     return { ok: true, name: book_().getName(), done: done, tag: tag, taken: taken, missing: Object.keys(want) };
   } finally { lock.releaseLock(); }
 }
@@ -566,16 +566,22 @@ function undraft_(codes) {
 }
 
 // ===== % khách (tab &quot;Bang %&quot;: Thời gian · Khách · Tín dụng % · VTS %) =====
-function rateSheet_() { const b = book_(); let s = b.getSheetByName(&#x27;Bang %&#x27;); if (!s) { s = b.insertSheet(&#x27;Bang %&#x27;); s.appendRow([&#x27;Thời gian&#x27;, &#x27;Khách&#x27;, &#x27;Tín dụng %&#x27;, &#x27;VTS %&#x27;]); } return s; }
+function rateSheet_() { const b = book_(); let s = b.getSheetByName(&#x27;Bang %&#x27;); if (!s) { s = b.insertSheet(&#x27;Bang %&#x27;); s.appendRow([&#x27;Thời gian&#x27;, &#x27;Khách&#x27;, &#x27;Tín dụng %&#x27;, &#x27;VTS %&#x27;, &#x27;Từ mệnh giá&#x27;]); } return s; }
+// cùng khách + cùng Thời gian = 1 bộ mức theo mệnh giá (cột E); dòng cuối của khách quyết định → [k, td, vts, lúc, tiers]
 function rates_() {
-  const s = rateSheet_(), n = s.getLastRow(), o = {};
-  if (n &gt; 1) s.getRange(2, 1, n - 1, 4).getValues().forEach(r =&gt; { const k = strip_(r[1]); if (k) o[k] = [k, r[2], r[3], r[0] instanceof Date ? Utilities.formatDate(r[0], &#x27;Asia/Ho_Chi_Minh&#x27;, &#x27;dd/MM/yyyy HH:mm&#x27;) : String(r[0])]; });
+  const s = rateSheet_(), n = s.getLastRow(), o = {}, last = {}, num = x =&gt; x === &#x27;&#x27; || x == null ? null : +x;
+  const tt = x =&gt; x instanceof Date ? Utilities.formatDate(x, &#x27;Asia/Ho_Chi_Minh&#x27;, &#x27;dd/MM/yyyy HH:mm&#x27;) : String(x);
+  const V = n &gt; 1 ? s.getRange(2, 1, n - 1, 5).getValues() : [];
+  V.forEach(r =&gt; { const k = strip_(r[1]); if (k) last[k] = tt(r[0]); });
+  V.forEach(r =&gt; { const k = strip_(r[1]); if (!k || tt(r[0]) !== last[k]) return; const f = +r[4] || 0, x = o[k] = o[k] || [k, null, null, last[k], []];
+    if (!f) { x[1] = num(r[2]); x[2] = num(r[3]); } else x[4] = x[4].filter(t =&gt; t.from !== f).concat([{ from: f, td: num(r[2]), vts: num(r[3]) }]).sort((a, b) =&gt; a.from - b.from); });
   const m = sheet_(); m.getRange(1, 4, m.getLastRow(), 1).getValues().forEach(r =&gt; { const k = strip_(r[0]); if (k &amp;&amp; !/^TR[AẢ]DL/.test(k) &amp;&amp; !o[k]) o[k] = [k, &#x27;&#x27;, &#x27;&#x27;, &#x27;&#x27;]; });
   return { ok: true, name: book_().getName(), rows: Object.keys(o).map(k =&gt; o[k]) };
 }
 function ratesSet_(rows) {
   const s = rateSheet_(), at = Utilities.formatDate(new Date(), &#x27;Asia/Ho_Chi_Minh&#x27;, &#x27;dd/MM/yyyy HH:mm&#x27;);
-  rows.forEach(r =&gt; s.appendRow([at, strip_(r[0]), r[1] == null ? &#x27;&#x27; : r[1], r[2] == null ? &#x27;&#x27; : r[2]]));
+  rows.forEach(r =&gt; { const ts = (r[3] || []).filter(t =&gt; t.from &gt; 0); s.appendRow([at, strip_(r[0]), r[1] == null ? &#x27;&#x27; : r[1], r[2] == null ? &#x27;&#x27; : r[2], ts.length ? 0 : &#x27;&#x27;]);
+    ts.forEach(t =&gt; s.appendRow([at, strip_(r[0]), t.td == null ? &#x27;&#x27; : t.td, t.vts == null ? &#x27;&#x27; : t.vts, t.from])); });
   return { ok: true, at: at };
 }
 </pre>
@@ -856,17 +862,24 @@ fillLists();
 let RATES=store.get('rates',{});const pctS=n=>n==null||n===''?'':String(Math.round(+n*100)/100).replace('.',',');
 const pNum=v=>{v=String(v==null?'':v).trim().replace('%','').replace(',','.');return v===''||isNaN(+v)?null:+v};
 function rateFor(name,ty){const r=RATES[Calc.strip(name)];if(r&&ty&&r[ty.toLowerCase()]!=null)return r[ty.toLowerCase()];if(r&&!ty)return r.td!=null?r.td:r.vts;return KH[Calc.strip(name)]!=null?KH[Calc.strip(name)]:null}
+// % theo mệnh giá: RATES[k].tiers=[{from,td,vts}] (from>0), mức gốc = td/vts (dưới bậc đầu)
+const amtTxt=a=>a>=1e6?String(a/1e6).replace('.',',')+'tr':Math.round(a/1e3)+'k';
+const tierTxt=ts=>(ts||[]).map(t=>`${amtTxt(t.from)} ${pctS(t.td)}${t.vts!=null&&t.vts!==t.td?'/'+pctS(t.vts):''}`).join('; ');
+function tierParse(txt){const out=[];String(txt||'').split(/[;\n]+/).forEach(x=>{const m=x.trim().match(/^(\d+(?:[.,]\d+)?)\s*(k|tr|trieu|triệu|m)?\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*%?\s*(?:\/\s*(\d+(?:[.,]\d+)?))?/i);if(!m)return;
+  let a=+m[1].replace(',','.');const u=(m[2]||'').toLowerCase();a=u==='k'?a*1e3:u?a*1e6:a<10?a*1e6:a<10000?a*1e3:a;const td=pNum(m[3]),vts=m[4]!=null?pNum(m[4]):td;if(a>0&&td!=null)out.push({from:Math.round(a),td,vts})});return out.sort((a,b)=>a.from-b.from)}
+function rateAt(name,ty,amount){const r=RATES[Calc.strip(name)];if(!r||!r.tiers||!r.tiers.length)return rateFor(name,ty);
+  const k=ty?ty.toLowerCase():'';let p=k?r[k]:(r.td!=null?r.td:r.vts);r.tiers.forEach(t=>{if(amount>=t.from){const v=k?t[k]:(t.td!=null?t.td:t.vts);if(v!=null)p=v}});return p}
 const iTag=(ty,rate)=>rate==null?'':((ty?ty+' ':'')+pctS(rate)+'%');
 const iRate=t=>{const m=String(t||'').match(/(\d+(?:[.,]\d+)?)\s*%/);return m?m[1]:null};
 function renderPct(){const q=Calc.strip($('p-q').value),ks=Object.keys(RATES).filter(k=>!q||k.includes(q)).sort();
-  $('p-tbl').innerHTML='<tr><th>Khách</th><th style="text-align:right">Tín dụng %</th><th style="text-align:right">VTS %</th><th>Đặt lúc</th></tr>'+(ks.length?ks.map(k=>`<tr data-k="${esc(k)}"><td>${esc(k)}</td><td><input data-f="td" inputmode="decimal" value="${pctS(RATES[k].td)}" style="width:70px;text-align:right"></td><td><input data-f="vts" inputmode="decimal" value="${pctS(RATES[k].vts)}" style="width:70px;text-align:right"></td><td class="hint">${esc(RATES[k].at||'')}</td></tr>`).join(''):'<tr><td colspan="4" class="hint">Chưa có — bấm "Tải % từ sổ".</td></tr>');
+  $('p-tbl').innerHTML='<tr><th>Khách</th><th style="text-align:right">Tín dụng %</th><th style="text-align:right">VTS %</th><th>Theo mệnh giá<br><span class="hint">vd: 400k 1,2; 700k 1,3</span></th><th>Đặt lúc</th></tr>'+(ks.length?ks.map(k=>`<tr data-k="${esc(k)}"><td>${esc(k)}</td><td><input data-f="td" inputmode="decimal" value="${pctS(RATES[k].td)}" style="width:70px;text-align:right"></td><td><input data-f="vts" inputmode="decimal" value="${pctS(RATES[k].vts)}" style="width:70px;text-align:right"></td><td><input data-f="tiers" value="${esc(tierTxt(RATES[k].tiers))}" placeholder="một mức" style="width:170px"></td><td class="hint">${esc(RATES[k].at||'')}</td></tr>`).join(''):'<tr><td colspan="5" class="hint">Chưa có — bấm "Tải % từ sổ".</td></tr>');
   ['dl-khach'].forEach(id=>{const o=new Set([...Object.keys(KH),...Object.keys(RATES)]);$(id).innerHTML=[...o].map(k=>`<option value="${esc(k)}">`).join('')})}
 $('p-q').addEventListener('input',renderPct);
-$('p-load').onclick=async()=>{$('p-note').textContent='Đang tải…';try{const j=await api({action:'rates'});RATES={};j.rows.forEach(r=>{RATES[Calc.strip(r[0])]={td:pNum(r[1]),vts:pNum(r[2]),at:r[3]||''}});store.set('rates',RATES);renderPct();$('p-note').textContent=`${j.rows.length} khách trong "${j.name}".`}catch(e){$('p-note').textContent='Không tải được: '+e.message}};
+$('p-load').onclick=async()=>{$('p-note').textContent='Đang tải…';try{const j=await api({action:'rates'});RATES={};j.rows.forEach(r=>{RATES[Calc.strip(r[0])]={td:pNum(r[1]),vts:pNum(r[2]),at:r[3]||'',tiers:(r[4]||[]).filter(t=>t.from>0)}});store.set('rates',RATES);renderPct();$('p-note').textContent=`${j.rows.length} khách trong "${j.name}".`}catch(e){$('p-note').textContent='Không tải được: '+e.message}};
 $('p-add').onclick=()=>{const n=Calc.strip($('p-nn').value);if(!n){toast('Nhập tên khách');return}RATES[n]=Object.assign(RATES[n]||{},{td:pNum($('p-nt').value),vts:pNum($('p-nv').value),at:'(chưa lưu)',dirty:1});$('p-nn').value=$('p-nt').value=$('p-nv').value='';renderPct()};
-$('p-tbl').addEventListener('change',e=>{const i=e.target.closest('input[data-f]');if(!i)return;const k=i.closest('tr').dataset.k;RATES[k][i.dataset.f]=pNum(i.value);RATES[k].dirty=1;i.style.color='var(--warn)'});
+$('p-tbl').addEventListener('change',e=>{const i=e.target.closest('input[data-f]');if(!i)return;const k=i.closest('tr').dataset.k;if(i.dataset.f==='tiers'){RATES[k].tiers=tierParse(i.value);i.value=tierTxt(RATES[k].tiers)}else RATES[k][i.dataset.f]=pNum(i.value);RATES[k].dirty=1;i.style.color='var(--warn)'});
 $('p-save').onclick=async()=>{const ks=Object.keys(RATES).filter(k=>RATES[k].dirty);if(!ks.length){toast('Chưa đổi gì');return}$('p-note').textContent='Đang lưu…';
-  try{const j=await api({action:'ratesSet',rows:ks.map(k=>[k,RATES[k].td,RATES[k].vts])});ks.forEach(k=>{delete RATES[k].dirty;RATES[k].at=j.at});store.set('rates',RATES);renderPct();$('p-note').textContent=`Đã lưu ${ks.length} khách lúc ${j.at}.`}catch(e){$('p-note').textContent='Không lưu được: '+e.message}};
+  try{const j=await api({action:'ratesSet',rows:ks.map(k=>[k,RATES[k].td,RATES[k].vts,RATES[k].tiers||[]])});ks.forEach(k=>{delete RATES[k].dirty;RATES[k].at=j.at});store.set('rates',RATES);renderPct();$('p-note').textContent=`Đã lưu ${ks.length} khách lúc ${j.at}.`}catch(e){$('p-note').textContent='Không lưu được: '+e.message}};
 renderPct();
 
 /* ===== Thu tại nhà (app Thu Điện) ===== */
@@ -1033,7 +1046,7 @@ let T11I=t11Index();
 /* ===== Bank khách ===== */
 function renderBank(){
   const name=$('b-name').value.trim(); const def=parseFloat(($('b-rate').value||'0').replace(',','.'))||0;
-  const {rows,bad}=Calc.parse($('b-in').value);
+  const {rows,bad}=Calc.parse($('b-in').value);const RT=RATES[Calc.strip(name)];if(RT&&RT.tiers&&RT.tiers.length)rows.forEach(r=>{if(r.rate==null){const p=rateAt(name,'',r.amount);if(p!=null)r.rate=p}});
   const res=Calc.bank(rows,def,{lines:$('b-lines').checked,ung:Calc.num($('b-ung').value),tru:Calc.num($('b-tru').value)});
   const seen={};
   $('b-tbl').innerHTML='<tr><th>#</th><th>Mã</th><th style="text-align:right">Tiền</th><th style="text-align:right">%</th><th>T11</th></tr>'+res.rows.map((r,i)=>{
@@ -1221,7 +1234,7 @@ const GS={
   async assign(id,b){const name=String(b.name||'').trim().toUpperCase();if(!name)throw new Error('Chưa có tên khách');const m=await gMeta(id),R=await gRead(id,m);
     const want=new Set((b.codes||[]).map(c=>String(c).trim().toUpperCase())),data=[],taken=[],done=[];
     R.v.forEach((r,i)=>{const c=String(r[1]||'').trim().toUpperCase();if(!want.has(c))return;const d=String(r[3]||'').trim();
-      if(d&&d.toUpperCase()!==name){taken.push([c,d]);want.delete(c);return}if(!d){data.push({range:`'${m.tab}'!D${i+1}`,values:[[name]]});if(b.itag)data.push({range:`'${m.tab}'!I${i+1}`,values:[[b.itag]]})}done.push(c);want.delete(c)});
+      if(d&&d.toUpperCase()!==name){taken.push([c,d]);want.delete(c);return}if(!d){data.push({range:`'${m.tab}'!D${i+1}`,values:[[name]]});const it=(b.itags&&b.itags[c])||b.itag;if(it)data.push({range:`'${m.tab}'!I${i+1}`,values:[[it]]})}done.push(c);want.delete(c)});
     if(data.length)await gfetch('POST',SH+id+'/values:batchUpdate',{valueInputOption:'RAW',data});
     return{ok:true,name:m.name,done:done.length,taken,missing:[...want]}},
   async insert(id,b){const m=await gMeta(id),R=await gRead(id,m),seen={};
@@ -1495,6 +1508,7 @@ function renderPick(){const tg=Calc.num($('f-target').value),s=PICK.reduce((t,r)
   $('f-tbl').innerHTML='<tr><th>#</th><th>Mã</th><th style="text-align:right">Tiền</th><th>Đợt</th>'+(ck?'<th style="text-align:right">Cước</th>':'')+'</tr>'+PICK.map((r,i)=>`<tr${r.rem!=null&&r.rem!==r.amount?' class="warn"':''}><td>${i+1}</td><td>${r.code}${SUBM&&SUBM[r.code]==='v'?' <span class="hint" title="đang ở sheet đại lý con">VTS</span>':''}</td><td class="n">${Calc.dots(r.amount)}</td><td>${esc(r.lot)}</td>${ck?`<td class="n">${r.rem==null?'—':Calc.dots(r.rem)}</td>`:''}</tr>`).join('');$('f-note').textContent=''}
 $('f-load').onclick=async()=>{$('f-kho').textContent='Đang tải kho…';try{const j=await api({action:'stock'});STOCK={at:new Date().toLocaleString('vi-VN'),name:j.name,rows:j.rows.map(r=>({row:r[0],lot:r[1],code:r[2],amount:r[3]}))};store.set('stock',STOCK);TAKEN.clear();store.set('taken',[]);CHK_BAD.clear();store.set('chkbad',[]);renderLoc();nhapLoad(true);subRefresh()}catch(e){$('f-kho').textContent='Không tải được kho: '+e.message;}};
 $('f-chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('f-target').value=Calc.dots(+b.dataset.v);renderLoc()};
+function fTags(nm){const r=RATES[Calc.strip(nm)];if(!r||!r.tiers||!r.tiers.length)return null;const o={};PICK.forEach(x=>{const p=rateAt(nm,fTy,x.amount);if(p!=null)o[x.code]=iTag(fTy,p)});return o}
 let fTy=store.get('fty','');function fRateFill(){const r=rateFor($('f-name').value,fTy);if(r!=null)$('f-rate').value=pctS(r)}
 $('f-ty').onclick=e=>{const b=e.target.closest('button');if(!b)return;fTy=b.dataset.t;store.set('fty',fTy);fRateFill();renderLoc()};
 $('f-k').onclick=e=>{const b=e.target.closest('button');if(!b)return;fK=b.dataset.k;renderLoc()};
@@ -1510,7 +1524,7 @@ $('f-assign').onclick=async()=>{const nm=Calc.strip($('f-name').value);if(!PICK.
   if(nm==='PHUC'){$('f-note').textContent='Đơn giao Phúc không ghi tên lên sổ tháng (chỉ ghi khi Phúc báo làm xong). App chỉ đánh dấu đã lấy khỏi kho.';PICK.forEach(r=>TAKEN.add(r.code));store.set('taken',[...TAKEN]);renderLoc();return}
   if(!asArm){asArm=1;setTimeout(()=>asArm=0,15000);$('f-note').textContent=`Sẽ ghi tên ${nm} vào cột D cho ${PICK.length} mã (không tô xanh, không ghi % — đợi khách làm xong). Bấm lần nữa để xác nhận.`;return}
   asArm=0;$('f-note').textContent='Đang ghi…';
-  try{const j=await api({action:'assign',name:nm,codes:PICK.map(r=>r.code),itag:iTag(fTy,pNum($('f-rate').value))});PICK.forEach(r=>TAKEN.add(r.code));store.set('taken',[...TAKEN]);
+  try{const j=await api({action:'assign',name:nm,codes:PICK.map(r=>r.code),itag:iTag(fTy,pNum($('f-rate').value)),itags:fTags(nm)});PICK.forEach(r=>TAKEN.add(r.code));store.set('taken',[...TAKEN]);
     $('f-note').textContent=`Đã ghi ${nm} cho ${j.done} mã trong "${j.name}".`+(j.taken.length?` ${j.taken.length} mã đã có người khác: ${j.taken.map(x=>x[0].slice(-5)+' ('+x[1]+')').join(', ')}.`:'')+(j.missing.length?` ${j.missing.length} mã không thấy trong sổ.`:'');renderLoc()}
   catch(e){$('f-note').textContent='Không ghi được: '+e.message}};
 $('f-tobank').onclick=()=>{if(!PICK.length){toast('Lọc đơn trước');return}$('b-name').value=Calc.strip($('f-name').value);$('b-rate').value=$('f-rate').value;$('b-in').value=PICK.map(r=>r.code+' '+Calc.dots(r.amount)).join('\n');delete $('b-in').dataset.sample;$('b-ung').value='';$('b-tru').value='';renderBank();show('bank')};
@@ -1526,6 +1540,13 @@ $('theme').onchange=()=>{store.set('theme',$('theme').value);applyTheme($('theme
 const isTraDL=d=>/tr[aả]\s*đ?d?\s*l/i.test(String(d||''));
 async function gReadE(id,m){const [v,f]=await Promise.all([gVals(id,m,'A1:E'),gVals(id,m,'G1:G','FORMULA')]);return{v,f}}
 const LEDGER='Cong no',RATE_TAB='Bang %';
+// Bang %: dòng cùng khách + cùng Thời gian = 1 bộ mức theo mệnh giá (cột E "Từ mệnh giá"); dòng cuối của khách quyết định
+function rateRows(V){const n=x=>{x=String(x==null?'':x).trim().replace('%','').replace(',','.');return x===''||isNaN(+x)?null:+x},last={},o={};
+  V.forEach(r=>{const k=Calc.strip(r[1]);if(k)last[k]=String(r[0]||'')});
+  V.forEach(r=>{const k=Calc.strip(r[1]);if(!k||String(r[0]||'')!==last[k])return;const f=+String(r[4]==null?'':r[4]).replace(/[^\d]/g,'')||0,x=o[k]=o[k]||[k,null,null,last[k],[]];
+    if(!f){x[1]=n(r[2]);x[2]=n(r[3])}else x[4]=x[4].filter(t=>t.from!==f).concat([{from:f,td:n(r[2]),vts:n(r[3])}]).sort((a,b)=>a.from-b.from)});
+  Object.values(o).forEach(x=>{if(x[1]==null&&x[2]==null&&x[4].length){const b=x[4].shift();x[1]=b.td;x[2]=b.vts}});return o}
+function rateOut(rows,at){const v=[];(rows||[]).forEach(r=>{const k=Calc.strip(r[0]),ts=(r[3]||[]).filter(t=>t.from>0);v.push([at,k,r[1]==null?'':r[1],r[2]==null?'':r[2],ts.length?0:'']);ts.forEach(t=>v.push([at,k,t.td==null?'':t.td,t.vts==null?'':t.vts,t.from]))});return v}
 async function gTab(id,title,head){const j=await gfetch('GET',SH+id+'?fields=properties.title,sheets.properties(sheetId,title)');if(!j.sheets.find(x=>x.properties.title===title)){await gfetch('POST',SH+id+':batchUpdate',{requests:[{addSheet:{properties:{title}}}]});await gfetch('POST',SH+id+'/values:batchUpdate',{valueInputOption:'RAW',data:[{range:`'${title}'!A1:D1`,values:[head]}]})}return{name:j.properties.title}}
 const p2=n=>String(n).padStart(2,'0');
 function nhapStamp(d){d=d||new Date();return `${p2(d.getDate())}/${p2(d.getMonth()+1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`}
@@ -1570,7 +1591,7 @@ Object.assign(GS,{
   async draft(id,b){const name=Calc.strip(b.name);if(!name)throw new Error('Chưa có tên khách');const m=await gMeta(id),v=await gVals(id,m,'A1:H');
     const want=new Set((b.codes||[]).map(c=>String(c).trim().toUpperCase())),tag=name+' '+nhapStamp(),data=[],idx=[],taken=[];
     v.forEach((r,i)=>{const c=String(r[1]||'').trim().toUpperCase();if(!want.has(c))return;want.delete(c);const d=String(r[3]||'').trim(),h=String(r[7]||'').trim();
-      if(d||(h&&Calc.strip(h.split(' ')[0])!==name)){taken.push([c,d||h]);return}data.push({range:`'${m.tab}'!H${i+1}:I${i+1}`,values:[[tag,b.itag||'']]});idx.push(i)});
+      if(d||(h&&Calc.strip(h.split(' ')[0])!==name)){taken.push([c,d||h]);return}data.push({range:`'${m.tab}'!H${i+1}:I${i+1}`,values:[[tag,(b.itags&&b.itags[c])||b.itag||'']]});idx.push(i)});
     if(data.length){await gfetch('POST',SH+id+'/values:batchUpdate',{valueInputOption:'RAW',data});
       await gfetch('POST',SH+id+':batchUpdate',{requests:idx.map(i=>({repeatCell:{range:{sheetId:m.sid,startRowIndex:i,endRowIndex:i+1,startColumnIndex:0,endColumnIndex:4},cell:{userEnteredFormat:{backgroundColor:{red:1,green:.95,blue:.7}}},fields:'userEnteredFormat.backgroundColor'}}))})}
     return{ok:true,name:m.name,done:idx.length,tag,taken,missing:[...want]}},
@@ -1583,11 +1604,11 @@ Object.assign(GS,{
       await gfetch('POST',SH+id+':batchUpdate',{requests:idx.map(i=>({repeatCell:{range:{sheetId:m.sid,startRowIndex:i,endRowIndex:i+1,startColumnIndex:0,endColumnIndex:4},cell:{userEnteredFormat:{}},fields:'userEnteredFormat.backgroundColor'}}))})}
     return{ok:true,name:m.name,done:idx.length,missing:[...want]}},
   async allcodes(id){const m=await gMeta(id),v=await gVals(id,m,'A1:C');return{ok:true,name:m.name,rows:v.filter(r=>r[1]).map(r=>[String(r[0]||''),String(r[1]||''),+r[2]||0])}},
-  async rates(id){const t=await gTab(id,RATE_TAB,['Thời gian','Khách','Tín dụng %','VTS %']);const j=await gfetch('GET',SH+id+'/values/'+encodeURIComponent(`'${RATE_TAB}'!A2:D`)+'?valueRenderOption=UNFORMATTED_VALUE');const o={};(j.values||[]).forEach(r=>{const k=Calc.strip(r[1]);if(k)o[k]=[k,r[2],r[3],String(r[0]||'')]});
+  async rates(id){const t=await gTab(id,RATE_TAB,['Thời gian','Khách','Tín dụng %','VTS %','Từ mệnh giá']);const j=await gfetch('GET',SH+id+'/values/'+encodeURIComponent(`'${RATE_TAB}'!A2:E`)+'?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING');const o=rateRows(j.values||[]);
     try{const m=await gMeta(id),dv=await gVals(id,m,'D1:D');dv.forEach(r=>{const k=Calc.strip(r[0]);if(k&&!isTraDL(r[0])&&!o[k])o[k]=[k,'','','']})}catch(e){}
     return{ok:true,name:t.name,rows:Object.values(o)}},
-  async ratesSet(id,b){await gTab(id,RATE_TAB,['Thời gian','Khách','Tín dụng %','VTS %']);const d=new Date(),at=`${p2(d.getDate())}/${p2(d.getMonth()+1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
-    await gfetch('POST',SH+id+'/values/'+encodeURIComponent(`'${RATE_TAB}'!A:D`)+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{values:(b.rows||[]).map(r=>[at,Calc.strip(r[0]),r[1]==null?'':r[1],r[2]==null?'':r[2]])});return{ok:true,at}},
+  async ratesSet(id,b){await gTab(id,RATE_TAB,['Thời gian','Khách','Tín dụng %','VTS %','Từ mệnh giá']);const d=new Date(),at=`${p2(d.getDate())}/${p2(d.getMonth()+1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+    await gfetch('POST',SH+id+'/values/'+encodeURIComponent(`'${RATE_TAB}'!A:E`)+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{values:rateOut(b.rows,at)});return{ok:true,at}},
   async ledgerAdd(id,b){await gLedgerTab(id);await gfetch('POST',SH+id+'/values/'+encodeURIComponent(`'${LEDGER}'!A:E`)+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{values:b.rows});return{ok:true}}
 });
 /* ===== Lọc đơn: kiểm tra cước + nháp ===== */
@@ -1612,7 +1633,7 @@ let nhArm=0;
 $('f-nhap').onclick=async()=>{const nm=Calc.strip($('f-name').value);if(!PICK.length||!nm){toast('Lọc đơn và nhập tên khách trước');return}
   if(!nhArm){nhArm=1;setTimeout(()=>nhArm=0,15000);$('f-note').textContent=`Sẽ ghi nháp "${nm} ${nhapStamp()}" vào cột H và "${iTag(fTy,pNum($('f-rate').value))||'(chưa có %)'}" vào cột I cho ${PICK.length} mã (tô vàng, chưa ghi cột D) rồi mở Zalo gửi danh sách. Bấm lần nữa để xác nhận.`;return}
   nhArm=0;$('f-note').textContent='Đang ghi nháp…';const s0=PICK.reduce((t,r)=>t+r.amount,0),txt=PICK.map(r=>r.code+'\t'+Calc.dots(r.amount)).join('\n')+'\nTổng\t'+Calc.dots(s0);
-  try{const j=await api({action:'draft',name:nm,codes:PICK.map(r=>r.code),itag:iTag(fTy,pNum($('f-rate').value))});PICK.forEach(r=>TAKEN.add(r.code));store.set('taken',[...TAKEN]);
+  try{const j=await api({action:'draft',name:nm,codes:PICK.map(r=>r.code),itag:iTag(fTy,pNum($('f-rate').value)),itags:fTags(nm)});PICK.forEach(r=>TAKEN.add(r.code));store.set('taken',[...TAKEN]);
     $('f-note').textContent=`Đã ghi nháp ${j.done} mã "${j.tag}" trong "${j.name}".`+(j.taken.length?` ${j.taken.length} mã đã có người giữ: ${j.taken.map(x=>x[0].slice(-5)+' ('+x[1]+')').join(', ')} — kiểm lại trước khi gửi.`:'')+(j.missing.length?` ${j.missing.length} mã không thấy trong sổ.`:'');
     renderLoc();
     const vts=PICK.filter(r=>SUBM&&SUBM[r.code]==='v').map(r=>r.code);

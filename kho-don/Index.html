@@ -130,7 +130,7 @@ function copy(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.r
 /* ---------- Đại lý ---------- */
 let PIN=ls.get('pin'),V=null,K=0,TY='';
 function showAgent(v){V=v;$('v-login').hidden=true;$('v-agent').hidden=false;
-  $('a-name').textContent=v.name;$('a-rate').innerHTML=(v.td==null&&v.vts==null)?'—':`TD ${v.td==null?'—':pct(v.td)}<br>VTS ${v.vts==null?'—':pct(v.vts)}`;$('a-limit').textContent=v.limit?`Giữ tối đa ${dots(v.limit)}đ cùng lúc`:'';
+  $('a-name').textContent=v.name;$('a-rate').innerHTML=(v.td==null&&v.vts==null)?'—':(v.tiers&&v.tiers.length>1)?v.tiers.map(t=>`<div style="font-size:14px;white-space:nowrap">${t.from?'từ '+(t.from>=1e6?(t.from/1e6+'tr').replace('.',','):Math.round(t.from/1e3)+'k'):'dưới '+(v.tiers[1].from>=1e6?(v.tiers[1].from/1e6+'tr'):Math.round(v.tiers[1].from/1e3)+'k')}: TD ${t.td==null?'—':pct(t.td)} · VTS ${t.vts==null?'—':pct(t.vts)}</div>`).join(''):`TD ${v.td==null?'—':pct(v.td)}<br>VTS ${v.vts==null?'—':pct(v.vts)}`;$('a-limit').textContent=v.limit?`Giữ tối đa ${dots(v.limit)}đ cùng lúc`:'';
   $('a-stock').innerHTML=v.open?`Kho còn <b>${v.stock.n}</b> đơn · <b>${dots(v.stock.sum)}</b>`:'<span class="pill b">Kho đang tạm đóng</span>';
   $('a-bands').innerHTML=v.stock.bands.map(b=>`<button data-b="${esc(b.t)}" disabled>${esc(b.t)} · ${b.n} đơn</button>`).join('');
   $('take-card').hidden=!v.open;
