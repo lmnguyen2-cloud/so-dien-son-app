@@ -85,7 +85,7 @@ body.kb .brand,body.kb #nhap-warn{display:none!important}
 
 <div class="wrap">
 <header>
-  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.11</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
+  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.12</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
   <nav role="tablist">
     <button role="tab" data-tab="lo" aria-selected="false" id="t-lo">Nhận lô</button>
     <button role="tab" data-tab="bank" aria-selected="true" id="t-bank">Bank khách</button>
@@ -243,7 +243,7 @@ body.kb .brand,body.kb #nhap-warn{display:none!important}
       <label>Khách (tên ở cột D)<input id="bs-name" list="dl-khach" autocomplete="off" placeholder="vd HT, PHUC"></label>
       <label>Lô (không bắt buộc)<input id="bs-lot" placeholder="vd HUY 20.11.26"></label>
     </div>
-    <div class="btns"><button class="btn" id="bs-load">Lấy mã chưa tính bank</button><button class="btn ghost" id="bs-nhap">Lấy đơn nháp</button><button class="btn ghost" id="bs-check">Check cước các mã này</button><button class="btn ghost" id="bs-settle">Gửi bank &amp; chốt</button><button class="btn ghost" id="bs-back" hidden>Trả về kho</button><button class="btn ghost" id="bs-unsettle">↩ Hủy chốt</button></div>
+    <div class="btns"><button class="btn" id="bs-load">Lấy mã chưa tính bank</button><button class="btn ghost" id="bs-nhap">Lấy đơn nháp</button><button class="btn ghost" id="bs-kd">Lấy đơn báo xong (Kho đơn)</button><button class="btn ghost" id="bs-check">Check cước các mã này</button><button class="btn ghost" id="bs-settle">Gửi bank &amp; chốt</button><button class="btn ghost" id="bs-back" hidden>Trả về kho</button><button class="btn ghost" id="bs-unsettle">↩ Hủy chốt</button></div>
     <p class="hint" id="bs-note">App lấy các mã có tên khách ở cột D mà chưa có % ở cột E. "Lấy đơn nháp" lấy các đơn đã gửi khách (cột H). Check cước để bỏ mã khách chưa đóng — những mã đó bấm "Trả về kho". "Gửi bank &amp; chốt" ghi cột D, E, công thức G, tô xanh và cộng vào Công nợ. Chốt nhầm: dán các mã (5 số cuối cũng được) vào ô "Dán mã" dưới, chọn khách rồi bấm "↩ Hủy chốt" — mã về lại nháp của khách, trừ lại công nợ.</p>
   </div>
   <div class="card">
@@ -323,6 +323,15 @@ body.kb .brand,body.kb #nhap-warn{display:none!important}
 
 <!-- CHECK CƯỚC -->
 <section class="tab" id="tab-chk" hidden>
+  <div class="card" id="kd-card">
+    <h2>🔌 Trạm check cho Kho đơn</h2>
+    <p class="hint">Khách bấm "Check cước" trên trang Kho đơn → app này check giúp bằng otpsms anh đang đăng nhập. Mỗi sáng: mở tab <b>Check cước</b> (thanh dưới) đăng nhập otpsms, quay lại đây bật trạm, để app mở (màn hình được giữ sáng).</p>
+    <div class="row"><label>Mã quản lý Kho đơn<input id="kd-key" type="password" autocomplete="off"></label></div>
+    <details><summary class="hint">Địa chỉ Kho đơn</summary><input id="kd-url" autocomplete="off" style="margin-top:6px"></details>
+    <div class="btns"><button class="btn" id="kd-on">▶ Bật trạm</button></div>
+    <p class="hint" id="kd-note">Trạm đang tắt.</p>
+    <pre class="msg" id="kd-log" hidden></pre>
+  </div>
   <div class="card">
     <h2>Trạm check cước (chạy trên trang otpsms)</h2>
     <p class="hint">Bấm nút này trên trang Điện của otpsms (anh tự đăng nhập; nút không đụng tới mật khẩu). Trong khung hiện ra:</p>
@@ -388,7 +397,7 @@ function doPost(e) {
     if (b.action === &#x27;insert&#x27;) return out_(insert_(b.rows || []));
     if (b.action === &#x27;stock&#x27;) return out_(stock_());
     if (b.action === &#x27;assign&#x27;) return out_(assign_(b.codes || [], b.name || &#x27;&#x27;, b.itag || &#x27;&#x27;, b.itags || null));
-    if (b.action === &#x27;byname&#x27;) return out_(byname_(b.name, b.lot));
+    if (b.action === &#x27;byname&#x27;) return out_(byname_(b.name, b.lot, b.kd));
     if (b.action === &#x27;lots&#x27;) return out_(lots_());
     if (b.action === &#x27;lot&#x27;) return out_(lot_(b.lot));
     if (b.action === &#x27;settle&#x27;) return out_(settle_(b.name, b.rows || []));
@@ -482,10 +491,10 @@ function assign_(codes, name, itag, itags) {
 
 const strip_ = s =&gt; String(s || &#x27;&#x27;).normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;).replace(/đ/g, &#x27;d&#x27;).replace(/Đ/g, &#x27;D&#x27;).replace(/\s+/g, &#x27;&#x27;).toUpperCase();
 // Mã của một khách chưa tính bank (cột D = tên, cột E trống)
-function byname_(name, lot) {
+function byname_(name, lot, kd) {
   name = strip_(name); lot = String(lot || &#x27;&#x27;).trim().toUpperCase();
-  const s = sheet_(), last = s.getLastRow(), v = s.getRange(1, 1, last, 9).getValues(), rows = [];
-  v.forEach((r, i) =&gt; { const c = String(r[1]).trim().toUpperCase(); if (!/^[A-Z]{2}\d{8,}/.test(c)) return; if (strip_(r[3]) !== name) return; if (String(r[4]).trim() !== &#x27;&#x27;) return; if (lot &amp;&amp; String(r[0]).trim().toUpperCase() !== lot) return; rows.push([i + 1, String(r[0]), c, +r[2] || 0, String(r[8])]); });
+  const s = sheet_(), last = s.getLastRow(), v = s.getRange(1, 1, last, Math.min(10, s.getMaxColumns())).getValues(), rows = [];
+  v.forEach((r, i) =&gt; { const c = String(r[1]).trim().toUpperCase(); if (!/^[A-Z]{2}\d{8,}/.test(c)) return; if (strip_(r[3]) !== name) return; if (String(r[4]).trim() !== &#x27;&#x27;) return; if (lot &amp;&amp; String(r[0]).trim().toUpperCase() !== lot) return; if (kd &amp;&amp; !/^KD xong/.test(String(r[9] || &#x27;&#x27;))) return; rows.push([i + 1, String(r[0]), c, +r[2] || 0, String(r[8])]); });
   return { ok: true, name: book_().getName(), rows: rows };
 }
 function lots_() {
@@ -1342,8 +1351,37 @@ $('l-file').onchange=e=>{const f=e.target.files[0];if(f)importFile(f,'l-in','l-f
 $('l-in').addEventListener('input',()=>{window._chk={};});
 window.__sdsServers=list=>{const s=$('l-sv'),cur=store.get('lo_draft',{}).sv||'';s.innerHTML=(list&&list.length?list:[{v:'',t:'Mặc định'}]).map(o=>`<option value="${esc(o.v)}">${esc(o.t)}</option>`).join('');if([...s.options].some(o=>o.value===cur))s.value=cur;$('l-chknote').textContent=list&&list.length?`Có ${list.length} server. Server lỗi thì app tự đổi sang server khác.`:'Chưa lấy được danh sách server — mở tab Check cước của app, đăng nhập otpsms.'};
 $('l-svload').onclick=()=>{if(HAS_NATIVE)Native.askServers();else $('l-chknote').textContent='Chọn server chỉ có trong app Android. Bản web: dùng Trạm check trên otpsms (tab Check cước).'};
-window.__sdsProgress=t=>{const T=window.__sdsTarget;$(T==='loc'?'f-note':T==='bank'?'bs-note':T==='thu'?'th-note':'l-chknote').textContent=t};
-window.__sdsDone=async R=>{if(window.__sdsTarget==='loerr'){window.__sdsTarget='';loErrDone(R);return}if(window.__sdsTarget==='bank'){window.__sdsTarget='';bankChkDone(R);return}if(window.__sdsTarget==='loc'){window.__sdsTarget='';locChkDone(R);return}if(window.__sdsTarget==='thu'){window.__sdsTarget='';thChkDone(R);return}$('l-check').disabled=false;const m={};(R.rows||[]).forEach(r=>m[r.code]=r);window._chk=m;
+/* ===== Trạm check cho Kho đơn ===== */
+const KD_URL_DEFAULT='https://script.google.com/macros/s/AKfycbx493omj2WjKgbBqoDZY9snFKDjuiZB2epM4It4zZuHrSVbjWafgc2DSWj3tIa--GVS/exec';
+const KD={on:false,busy:null,t:0,n:0,log:[]};
+$('kd-key').value=store.get('kd_key','');$('kd-url').value=store.get('kd_url','');
+['kd-key','kd-url'].forEach(id=>$(id).addEventListener('change',()=>store.set(id.replace('-','_'),$(id).value.trim())));
+function kdCall(a,data){const url=(store.get('kd_url','')||KD_URL_DEFAULT).trim()+'?q='+encodeURIComponent(JSON.stringify(Object.assign({a,key:$('kd-key').value.trim()},data||{})));
+  const done=(st,body)=>{let j;try{j=JSON.parse(body)}catch(e){throw new Error(st?'Kho đơn báo lỗi '+st+' (đã cập nhật bản mới Kho đơn chưa?)':'Không gọi được Kho đơn')}if(!j.ok)throw new Error(j.err||'Lỗi');return j};
+  if(window.Native&&Native.http)return new Promise(res=>{const id=String(++G.seq);G.pend[id]=res;Native.http(id,'GET',url,'','')}).then(r=>done(r.status,r.body));
+  return fetch(url).then(r=>r.text().then(t=>done(r.status,t)))}
+function kdLog(t){const d=new Date();KD.log.unshift(`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')} ${t}`);KD.log.length=Math.min(KD.log.length,30);$('kd-log').hidden=false;$('kd-log').textContent=KD.log.join('\n')}
+function kdBtn(){$('kd-on').textContent=KD.on?'■ Tắt trạm':'▶ Bật trạm';$('kd-on').className=KD.on?'btn ghost':'btn';try{window.Native&&Native.keepOn&&Native.keepOn(KD.on)}catch(e){}}
+const kdOther=()=>{const T=window.__sdsTarget;return T&&T!=='kd'};
+async function kdTick(){if(!KD.on)return;clearTimeout(KD.t);
+  try{if(KD.busy){if(Date.now()-KD.busy.at>200000){kdLog(`Không nhận được kết quả cho ${KD.busy.a} — kiểm tra otpsms còn đăng nhập. Sẽ thử lại.`);if(window.__sdsTarget==='kd')window.__sdsTarget='';KD.busy=null}}
+    else if(kdOther()){$('kd-note').textContent='🟢 Trạm bật — đang chờ anh check xong việc khác…'}
+    else{const j=await kdCall('chkPull');const q=j.reqs||[];
+      if(q.length){const x=q[0];KD.busy={id:x.id,a:x.a,codes:x.codes,at:Date.now(),rest:q.slice(1)};window.__sdsTarget='kd';$('kd-note').textContent=`Đang check ${x.codes.length} mã cho ${x.a}…`;Native.check(JSON.stringify(x.codes),$('l-sv').value||'')}
+      else $('kd-note').textContent=`🟢 Trạm bật — chờ khách bấm Check cước. Đã check ${KD.n} lượt.`}}
+  catch(e){$('kd-note').textContent='⚠ '+e.message+' — thử lại sau 30 giây.';KD.t=setTimeout(kdTick,30000);return}
+  KD.t=setTimeout(kdTick,KD.busy?5000:15000)}
+window.kdDone=async R=>{const b=KD.busy;KD.busy=null;if(!b)return;const rows=(R.rows||[]).map(r=>({code:r.code,rem:r.rem,st:r.st||''}));
+  try{await kdCall('chkPush',{id:b.id,rows});KD.n++;const z=rows.filter(r=>r.rem===0).length,c=rows.filter(r=>r.rem>0).length,e=rows.filter(r=>r.rem==null).length;kdLog(`${b.a}: ${rows.length} mã · 0đ ${z} · còn ${c}${e?' · lỗi '+e:''}${R.stop?' · '+R.stop:''}`)}
+  catch(err){kdLog(`Không gửi được kết quả cho ${b.a}: ${err.message}`)}
+  if(KD.on){clearTimeout(KD.t);KD.t=setTimeout(kdTick,500)}};
+$('kd-on').onclick=async()=>{if(KD.on){KD.on=false;clearTimeout(KD.t);kdBtn();$('kd-note').textContent='Trạm đang tắt.';return}
+  if(!HAS_NATIVE){$('kd-note').textContent='Trạm check chỉ chạy trên app Android (cần otpsms đăng nhập trong app).';return}
+  if(!$('kd-key').value.trim()){toast('Nhập mã quản lý Kho đơn');return}store.set('kd_key',$('kd-key').value.trim());
+  $('kd-note').textContent='Đang kết nối Kho đơn…';try{await kdCall('ping')}catch(e){$('kd-note').textContent='Không bật được: '+e.message;return}
+  KD.on=true;kdBtn();kdLog('Bật trạm');kdTick()};
+window.__sdsProgress=t=>{const T=window.__sdsTarget;if(T==='kd'){$('kd-note').textContent='Đang check cho Kho đơn: '+t;return}$(T==='loc'?'f-note':T==='bank'?'bs-note':T==='thu'?'th-note':'l-chknote').textContent=t};
+window.__sdsDone=async R=>{if(window.__sdsTarget==='kd'){window.__sdsTarget='';kdDone(R);return}if(window.__sdsTarget==='loerr'){window.__sdsTarget='';loErrDone(R);return}if(window.__sdsTarget==='bank'){window.__sdsTarget='';bankChkDone(R);return}if(window.__sdsTarget==='loc'){window.__sdsTarget='';locChkDone(R);return}if(window.__sdsTarget==='thu'){window.__sdsTarget='';thChkDone(R);return}$('l-check').disabled=false;const m={};(R.rows||[]).forEach(r=>m[r.code]=r);window._chk=m;
   $('l-chknote').textContent=R.stop?R.stop:`Check xong ${R.rows.length} mã.`;
   try{if(BR.url){const j=await api({action:'check',codes:R.rows.map(r=>r.code)});const d={};Object.entries(j.found||{}).forEach(([c,a])=>{d[c]={row:a[0].row,amount:a[0].amount,d:a[0].d,lot:''}});window._dup=d;$('l-chknote').textContent+=' Đã dò trùng với sổ tháng.'}}catch(e){$('l-chknote').textContent+=' (Chưa dò trùng được với sổ: '+e.message+')'}
   renderLo()};
@@ -1556,8 +1594,8 @@ async function gLedgerTab(id){const j=await gfetch('GET',SH+id+'?fields=properti
     await gfetch('POST',SH+id+'/values:batchUpdate',{valueInputOption:'RAW',data:[{range:`'${LEDGER}'!A1:E1`,values:[['Ngày','Khách','Loại','Số tiền','Ghi chú']]}]})}
   return{name:j.properties.title}}
 Object.assign(GS,{
-  async byname(id,b){const name=Calc.strip(b.name),lot=String(b.lot||'').trim().toUpperCase();const m=await gMeta(id),v=await gVals(id,m,'A1:I'),rows=[];
-    v.forEach((r,i)=>{const c=String(r[1]||'').trim().toUpperCase();if(!/^[A-Z]{2}\d{8,}/.test(c))return;if(Calc.strip(r[3])!==name)return;if(String(r[4]||'').trim()!=='')return;if(lot&&String(r[0]||'').trim().toUpperCase()!==lot)return;rows.push([i+1,String(r[0]||''),c,+r[2]||0,String(r[8]||'')])});
+  async byname(id,b){const name=Calc.strip(b.name),lot=String(b.lot||'').trim().toUpperCase();const m=await gMeta(id),v=await gVals(id,m,'A1:J'),rows=[];
+    v.forEach((r,i)=>{const c=String(r[1]||'').trim().toUpperCase();if(!/^[A-Z]{2}\d{8,}/.test(c))return;if(Calc.strip(r[3])!==name)return;if(String(r[4]||'').trim()!=='')return;if(lot&&String(r[0]||'').trim().toUpperCase()!==lot)return;if(b.kd&&!/^KD xong/.test(String(r[9]||'')))return;rows.push([i+1,String(r[0]||''),c,+r[2]||0,String(r[8]||'')])});
     return{ok:true,name:m.name,rows}},
   async lots(id){const m=await gMeta(id),v=await gVals(id,m,'A1:B'),o={};v.forEach(r=>{const a=String(r[0]||'').trim(),c=String(r[1]||'');if(a&&/^[A-Z]{2}\d/.test(c))o[a]=(o[a]||0)+1});return{ok:true,name:m.name,lots:Object.entries(o)}},
   async lot(id,b){const lot=String(b.lot||'').trim().toUpperCase();const m=await gMeta(id),v=await gVals(id,m,'A1:D'),rows=[];
@@ -1657,13 +1695,14 @@ setTimeout(()=>{if(nhapCanAuto())nhapLoad(true)},1500);setInterval(()=>{if(nhapC
 /* ===== Bank từ sổ ===== */
 let BS=null;
 $('bs-name').addEventListener('change',()=>{const r=rateFor($('bs-name').value,'');if(r!=null)$('b-rate').value=pctS(r)});
-$('bs-load').onclick=async()=>{const name=Calc.strip($('bs-name').value);if(!name){toast('Nhập tên khách');return}$('bs-note').textContent='Đang lấy từ sổ…';
-  try{const j=await api({action:'byname',name,lot:$('bs-lot').value});BS={name,rows:j.rows};BACK=[];$('bs-back').hidden=true;
-    if(!j.rows.length){$('bs-note').textContent=`Không có mã nào của ${name} chưa tính bank trong "${j.name}".`;return}
+async function bsLoad(kd){const name=Calc.strip($('bs-name').value);if(!name){toast('Nhập tên khách');return}$('bs-note').textContent='Đang lấy từ sổ…';
+  try{const j=await api({action:'byname',name,lot:$('bs-lot').value,kd:!!kd});BS={name,rows:j.rows};BACK=[];$('bs-back').hidden=true;
+    if(!j.rows.length){$('bs-note').textContent=kd?`${name} chưa báo xong đơn nào trên Kho đơn (hoặc đã chốt hết) trong "${j.name}".`:`Không có mã nào của ${name} chưa tính bank trong "${j.name}".`;return}
     $('b-name').value=name;if(rateFor(name,'')!=null&&!$('b-rate').value)$('b-rate').value=pctS(rateFor(name,''));
     $('b-in').value=j.rows.sort((a,b)=>a[3]-b[3]).map(r=>r[2]+' '+Calc.dots(r[3])+(iRate(r[4])?' '+iRate(r[4])+'%':'')).join('\n');delete $('b-in').dataset.sample;$('b-ung').value='';$('b-tru').value='';renderBank();
-    const lots=[...new Set(j.rows.map(r=>r[1]))];$('bs-note').textContent=`Lấy ${j.rows.length} mã của ${name} (${lots.join(', ')}). Kiểm % rồi bấm Check cước hoặc Gửi bank & chốt. Mã có % riêng thì thêm % cuối dòng.`}
-  catch(e){$('bs-note').textContent='Không lấy được: '+e.message}};
+    const lots=[...new Set(j.rows.map(r=>r[1]))];$('bs-note').textContent=`Lấy ${j.rows.length} mã của ${name} (${lots.join(', ')}). Kiểm % rồi bấm Check cước hoặc Gửi bank & chốt. Mã có % riêng thì thêm % cuối dòng.`+(kd?' (đơn khách báo xong trên Kho đơn — nên Check cước trước khi chốt)':'')}
+  catch(e){$('bs-note').textContent='Không lấy được: '+e.message}}
+$('bs-load').onclick=()=>bsLoad(false);$('bs-kd').onclick=()=>bsLoad(true);
 function bsFromNhap(name,rows){BS={name,rows:rows.map(r=>[r[0],r[1],r[2],r[3]]),nhap:true};$('bs-name').value=name;$('b-name').value=name;if(rateFor(name,'')!=null)$('b-rate').value=pctS(rateFor(name,''));
   $('b-in').value=rows.slice().sort((a,b)=>a[3]-b[3]).map(r=>r[2]+' '+Calc.dots(r[3])+(iRate(r[5])?' '+iRate(r[5])+'%':'')).join('\n');delete $('b-in').dataset.sample;$('b-ung').value='';$('b-tru').value='';BACK=[];$('bs-back').hidden=true;renderBank();show('bank');
   $('bs-note').textContent=`Lấy ${rows.length} đơn nháp của ${name}. Bấm "Check cước các mã này": mã 0đ là khách đã làm, mã còn cước sẽ bỏ ra để trả về kho.`}

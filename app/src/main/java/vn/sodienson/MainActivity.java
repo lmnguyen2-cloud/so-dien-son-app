@@ -277,6 +277,9 @@ public class MainActivity extends Activity {
         otp.evaluateJavascript(coreJs + ";Native.serversDone(JSON.stringify(SDSCore.servers()))", null);
       });
     }
+    @JavascriptInterface public void keepOn(boolean on) {
+      runOnUiThread(() -> { if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); });
+    }
     @JavascriptInterface public void progress(String t) { toSo("__sdsProgress", org.json.JSONObject.quote(t)); }
     @JavascriptInterface public void done(String json) { toSo("__sdsDone", json); }
     @JavascriptInterface public void serversDone(String json) { toSo("__sdsServers", json); }

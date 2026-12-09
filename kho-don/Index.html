@@ -73,7 +73,8 @@ input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:
     <div class="muted" id="m-hold"></div>
     <div class="stats" id="m-stats"></div>
     <div class="tbl"><table id="m-tbl"></table></div>
-    <div class="btns"><button class="btn" id="m-copy">Copy danh sách</button><button class="btn ghost" id="m-done">Báo đã làm xong</button><button class="btn warn" id="m-ret">Trả lại đơn đã chọn</button></div>
+    <div class="muted" id="m-chkst" style="margin:6px 0"></div>
+    <div class="btns"><button class="btn" id="m-copy">Copy danh sách</button><button class="btn ghost" id="m-chk">🔍 Check cước</button><button class="btn ghost" id="m-done">Báo đã làm xong</button><button class="btn" id="m-fin">✓ Xong phần đã chọn, trả phần còn lại</button><button class="btn warn" id="m-ret">Trả lại đơn đã chọn</button></div>
     <div id="m-msg"></div>
   </div>
   <div class="card" id="d-card" hidden>
@@ -138,9 +139,13 @@ function showAgent(v){V=v;$('v-login').hidden=true;$('v-agent').hidden=false;
   const sum=hold.reduce((t,x)=>t+x.amount,0),fee=hold.reduce((t,x)=>t+x.amount*(x.p==null?0:x.p)/100,0),unk=hold.filter(x=>x.p==null).length;
   $('m-hold').textContent=hold.length?`Giữ tối đa ${v.hold} phút — quá hạn chưa báo xong thì đơn tự trả về kho.`:'Chưa giữ đơn nào. Nhập số tiền ở trên rồi bấm Lấy đơn.';
   $('m-stats').innerHTML=hold.length?`<div class="stat"><small>${hold.length} đơn</small><b>${dots(sum)}</b></div><div class="stat"><small>Phí${unk?` (${unk} đơn chưa có %)`:''}</small><b>${(Math.round(fee*100)/100).toFixed(2).replace('.',',')}</b></div><div class="stat"><small>Tạm tính bank</small><b>${dots(sum-fee)}</b></div>`:'';
-  $('m-tbl').innerHTML=hold.length?'<tr><th></th><th>Mã</th><th style="text-align:right">Số tiền</th><th>Còn giữ</th></tr>'+hold.map(x=>{const left=Math.max(0,Math.round((x.t+v.hold*60000-Date.now())/60000));return `<tr><td><input type="checkbox" data-c="${x.code}" style="width:auto"></td><td>${x.code}</td><td class="n">${dots(x.amount)}</td><td><span class="pill ${left<10?'b':'ok'}">${left} phút</span></td></tr>`}).join('')+`<tr><td></td><td><b>Tổng</b></td><td class="n"><b>${dots(sum)}</b></td><td></td></tr>`:'';
-  ['m-copy','m-done','m-ret'].forEach(i=>$(i).disabled=!hold.length);
-  $('d-card').hidden=!done.length;$('d-tbl').innerHTML='<tr><th>Mã</th><th style="text-align:right">Số tiền</th></tr>'+done.map(x=>`<tr><td>${x.code}</td><td class="n">${dots(x.amount)}</td></tr>`).join('');
+  const was=new Set(sel()),CK=(v.chk&&v.chk.res)||{};
+  const cuoc=c=>{const x=CK[c];if(!x)return'';if(x.wait)return'<span class="pill w">⏳ chờ</span>';if(x.rem===0)return'<span class="pill ok">✅ 0đ</span>';if(x.rem>0)return`<span class="pill b">còn ${dots(x.rem)}</span>`;return`<span class="pill w">${esc(x.st||'lỗi')}</span>`};
+  $('m-tbl').innerHTML=hold.length?'<tr><th></th><th>Mã</th><th style="text-align:right">Số tiền</th><th>Cước</th><th>Còn giữ</th></tr>'+hold.map(x=>{const left=Math.max(0,Math.round((x.t+v.hold*60000-Date.now())/60000));return `<tr><td><input type="checkbox" data-c="${x.code}" style="width:auto"${was.has(x.code)?' checked':''}></td><td>${x.code}</td><td class="n">${dots(x.amount)}</td><td>${cuoc(x.code)}</td><td><span class="pill ${left<10?'b':'ok'}">${left} phút</span></td></tr>`}).join('')+`<tr><td></td><td><b>Tổng</b></td><td class="n"><b>${dots(sum)}</b></td><td></td><td></td></tr>`:'';
+  ['m-copy','m-done','m-ret','m-fin'].forEach(i=>$(i).disabled=!hold.length);$('m-chk').disabled=!v.mine.length||!!(v.chk&&v.chk.pend);
+  const ck=v.chk||{};$('m-chkst').innerHTML=ck.pend?'⏳ Đang chờ trạm check cước…':ck.on?'🟢 Trạm check cước đang mở — tích đơn rồi bấm "Check cước" (không tích = check tất cả).':`⚪ Trạm check cước đang tắt${ck.seen?' (mở lần cuối '+new Date(ck.seen).toLocaleString('vi-VN')+')':''} — anh Sơn mở vào buổi sáng. Vẫn bấm check được, trạm mở sẽ tự chạy.`;
+  $('d-card').hidden=!done.length;$('d-tbl').innerHTML='<tr><th>Mã</th><th style="text-align:right">Số tiền</th><th>Cước</th></tr>'+done.map(x=>`<tr><td>${x.code}</td><td class="n">${dots(x.amount)}</td><td>${cuoc(x.code)}</td></tr>`).join('');
+  clearTimeout(window._cp);if(ck.pend)window._cp=setTimeout(async()=>{try{showAgent(await call('agentInfo',PIN))}catch(e){}},6000);
   $('t-chips').innerHTML=[1,2,3,5,10,15,20].map(m=>`<button data-v="${m*1e6}" aria-pressed="${num($('t-target').value)===m*1e6}">${m}Tr</button>`).join('');
 }
 async function login(p){msg('login-msg','Đang vào…','okm');try{const v=await call('agentInfo',p);PIN=p;ls.set('pin',p);msg('login-msg','');showAgent(v)}catch(e){msg('login-msg',e.message);ls.set('pin',null)}}
@@ -162,6 +167,12 @@ let armD=0;
 $('m-done').onclick=async()=>{const c=sel().length?sel():V.mine.filter(x=>x.s==='hold').map(x=>x.code);
   if(!armD){armD=1;setTimeout(()=>armD=0,10000);msg('m-msg',`Báo đã làm xong ${c.length} đơn? Bấm lần nữa để xác nhận.`,'okm');return}armD=0;
   try{showAgent(await call('agentDone',PIN,c));msg('m-msg','Đã báo chủ kho. Cảm ơn anh/chị!','okm')}catch(e){msg('m-msg',e.message)}};
+let armF=0;
+$('m-fin').onclick=async()=>{const c=sel(),hold=V.mine.filter(x=>x.s==='hold');if(!c.length){msg('m-msg','Tích các đơn anh/chị đã làm xong trước.');return}
+  if(!armF){armF=1;setTimeout(()=>armF=0,10000);msg('m-msg',`Báo xong ${c.length} đơn đã chọn và trả ${hold.length-c.length} đơn còn lại về kho? Bấm lần nữa để xác nhận.`,'okm');return}armF=0;
+  try{const v=await call('agentFinish',PIN,c);showAgent(v);msg('m-msg',`Đã báo xong ${c.length} đơn, trả ${v.returned} đơn về kho.`,'okm')}catch(e){msg('m-msg',e.message)}};
+$('m-chk').onclick=async()=>{const c=sel().length?sel():V.mine.map(x=>x.code);$('m-chk').disabled=true;
+  try{await call('agentCheck',PIN,c);showAgent(await call('agentInfo',PIN));msg('m-msg',`Đã gửi check ${c.length} đơn. Kết quả hiện ở cột "Cước".`,'okm')}catch(e){msg('m-msg',e.message);$('m-chk').disabled=false}};
 $('m-ret').onclick=async()=>{const c=sel();if(!c.length){msg('m-msg','Tích chọn đơn muốn trả lại trước.');return}
   try{showAgent(await call('agentReturn',PIN,c));msg('m-msg',`Đã trả ${c.length} đơn về kho.`,'okm')}catch(e){msg('m-msg',e.message)}};
 setInterval(()=>{if(V&&!$('v-agent').hidden)showAgent(V)},60000);

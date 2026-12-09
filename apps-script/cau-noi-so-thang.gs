@@ -30,7 +30,7 @@ function doPost(e) {
     if (b.action === 'insert') return out_(insert_(b.rows || []));
     if (b.action === 'stock') return out_(stock_());
     if (b.action === 'assign') return out_(assign_(b.codes || [], b.name || '', b.itag || '', b.itags || null));
-    if (b.action === 'byname') return out_(byname_(b.name, b.lot));
+    if (b.action === 'byname') return out_(byname_(b.name, b.lot, b.kd));
     if (b.action === 'lots') return out_(lots_());
     if (b.action === 'lot') return out_(lot_(b.lot));
     if (b.action === 'settle') return out_(settle_(b.name, b.rows || []));
@@ -124,10 +124,10 @@ function assign_(codes, name, itag, itags) {
 
 const strip_ = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/\s+/g, '').toUpperCase();
 // Mã của một khách chưa tính bank (cột D = tên, cột E trống)
-function byname_(name, lot) {
+function byname_(name, lot, kd) {
   name = strip_(name); lot = String(lot || '').trim().toUpperCase();
-  const s = sheet_(), last = s.getLastRow(), v = s.getRange(1, 1, last, 9).getValues(), rows = [];
-  v.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (!/^[A-Z]{2}\d{8,}/.test(c)) return; if (strip_(r[3]) !== name) return; if (String(r[4]).trim() !== '') return; if (lot && String(r[0]).trim().toUpperCase() !== lot) return; rows.push([i + 1, String(r[0]), c, +r[2] || 0, String(r[8])]); });
+  const s = sheet_(), last = s.getLastRow(), v = s.getRange(1, 1, last, Math.min(10, s.getMaxColumns())).getValues(), rows = [];
+  v.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (!/^[A-Z]{2}\d{8,}/.test(c)) return; if (strip_(r[3]) !== name) return; if (String(r[4]).trim() !== '') return; if (lot && String(r[0]).trim().toUpperCase() !== lot) return; if (kd && !/^KD xong/.test(String(r[9] || ''))) return; rows.push([i + 1, String(r[0]), c, +r[2] || 0, String(r[8])]); });
   return { ok: true, name: book_().getName(), rows: rows };
 }
 function lots_() {

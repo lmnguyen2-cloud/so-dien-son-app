@@ -1,6 +1,6 @@
 const fs=require('fs');const env=require(require('path').join(__dirname,'mock'))();
 const src=fs.readFileSync(require('path').join(__dirname,'Code.gs'),'utf8');
-const f=new Function(...Object.keys(env).filter(k=>!['rows','props'].includes(k)),src+';return {adminSave,adminInfo,agentInfo,agentTake,agentDone,agentReturn,adminRelease,expire_,cfg_,res_,saveRes_};');
+const f=new Function(...Object.keys(env).filter(k=>!['rows','props'].includes(k)),src+';return {adminSave,adminInfo,agentInfo,agentTake,agentDone,agentReturn,agentFinish,agentCheck,agentCheckView,doGet,adminRelease,expire_,cfg_,res_,saveRes_};');
 const S=f(...Object.keys(env).filter(k=>!['rows','props'].includes(k)).map(k=>env[k]));
 const KEY='doi-ma-quan-ly';
 console.log(S.adminSave(KEY,{sheet:'https://docs.google.com/spreadsheets/d/1fvuQYbjy_IAXPupJg8Ss6RTfRZZbIgGQY8js3q4kEJI/edit',hold:60,open:true,agents:[{name:'Phúc',d:'phuc',pin:'1234',rate:'2',limit:'5.000.000'},{name:'Đức Venus',d:'Đức Venus',pin:'5678',rate:'1,2'}]}).cfg.agents);
@@ -28,3 +28,17 @@ env.bang.push(['01/12/2026 08:00','DUCVENUS',2,2,''],['09/12/2026 08:00','DUCVEN
 { const c=S.cfg_();c.agents=c.agents.map(a=>a.pin==='5678'?Object.assign({},a,{min:'400k',max:'700.000'}):a);S.adminSave(KEY,c);
   const a=S.agentInfo('5678');const v3=S.agentTake('5678',{target:1200000,k:0});const got=env.rows.filter(r=>v3.picked.includes(r[1])).map(r=>r[2]);
   console.log('band',a.min,a.max,'stock',a.stock.n,'picked',got.join(','),got.every(x=>x>=400000&&x<=700000)&&a.min===400000&&a.max===700000?'BAND OK':'BAND FAIL'); }
+
+// xong phần đã chọn, trả phần còn lại + cột J "KD xong"
+{ const c=S.cfg_();c.agents=c.agents.map(a=>a.pin==='5678'?Object.assign({},a,{min:'',max:''}):a);S.adminSave(KEY,c);
+  const v=S.agentTake('5678',{target:2500000,k:0});const held=v.mine.filter(x=>x.s==='hold').map(x=>x.code);const keep=held.slice(0,2);
+  const f=S.agentFinish('5678',keep);const now=f.mine.filter(x=>x.s==='hold').length;
+  const J=env.rows.filter(r=>keep.includes(r[1])).map(r=>r[9]);const back=env.rows.filter(r=>held.slice(2).includes(r[1])&&r[3]).length;
+  console.log('finish',held.length,'kept',keep.length,'returned',f.returned,'hold left',now,'J',J.join('|'),'D left on returned',back, now===0&&f.returned===held.length-2&&J.every(x=>/^KD xong /.test(x))&&back===0?'FIN OK':'FIN FAIL');
+  // trạm check
+  const q=x=>JSON.parse(S.doGet({parameter:{q:JSON.stringify(x)}}).t);
+  let cv=S.agentCheck('5678',keep);console.log('check wait',JSON.stringify(cv.res),cv.on);
+  let bad=q({a:'chkPull',key:'sai'});const p1=q({a:'chkPull',key:KEY});console.log('pull',bad.ok,p1.ok,p1.reqs.length,p1.reqs[0].codes.length);
+  try{S.agentCheck('5678',keep);console.log('dup FAIL')}catch(e){console.log('dup ok:',e.message)}
+  q({a:'chkPush',key:KEY,id:p1.reqs[0].id,rows:[{code:keep[0],rem:0,st:'Đã thanh toán'},{code:keep[1],rem:123000,st:'Chưa thanh toán'},{code:'PB11079999999',rem:0}]});
+  cv=S.agentCheckView('5678');console.log('result',JSON.stringify(cv.res),cv.on,cv.pend, cv.res[keep[0]].rem===0&&cv.res[keep[1]].rem===123000&&cv.on&&!cv.pend?'CHK OK':'CHK FAIL'); }
