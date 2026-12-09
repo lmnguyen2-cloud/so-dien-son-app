@@ -24,3 +24,7 @@ env.bang.push(['01/12/2026 08:00','DUCVENUS',2,2,''],['09/12/2026 08:00','DUCVEN
   const v2=S.agentTake('5678',{target:1500000,k:3,ty:'TD',min:300000,max:900000});
   const got=env.rows.filter(r=>v2.picked.includes(r[1])).map(r=>[r[2],r[8]]);console.log('tier I',JSON.stringify(got));
   const bad=got.filter(([a,i])=>i!==(a<400000?'TD 1%':a<700000?'TD 1,2%':'TD 1,3%'));console.log(bad.length?'TIER FAIL':'TIER OK'); }
+// khóa mức nhận đơn: Đức Venus chỉ thấy/lấy đơn 400k–700k
+{ const c=S.cfg_();c.agents=c.agents.map(a=>a.pin==='5678'?Object.assign({},a,{min:'400k',max:'700.000'}):a);S.adminSave(KEY,c);
+  const a=S.agentInfo('5678');const v3=S.agentTake('5678',{target:1200000,k:0});const got=env.rows.filter(r=>v3.picked.includes(r[1])).map(r=>r[2]);
+  console.log('band',a.min,a.max,'stock',a.stock.n,'picked',got.join(','),got.every(x=>x>=400000&&x<=700000)&&a.min===400000&&a.max===700000?'BAND OK':'BAND FAIL'); }

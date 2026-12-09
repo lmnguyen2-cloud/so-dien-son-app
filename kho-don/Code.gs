@@ -41,6 +41,12 @@ function clearDI_(s, i) { s.getRange(i + 1, 4).setValue(''); s.getRange(i + 1, 9
 function readAll_(s) { const last = s.getLastRow(); return last ? s.getRange(1, 1, last, 8).getValues() : []; }
 
 // đơn trong kho: mã PB…, tiền > 0, cột D trống, cột H (nháp) trống
+// "200k", "1tr", "700.000" → số đồng (0 = không chặn)
+function amt_(x) { const t = String(x == null ? '' : x).trim().toLowerCase().replace(/\s/g, ''); if (!t) return 0;
+  const m = t.match(/^(\d+(?:[.,]\d+)?)(k|tr|trieu|triệu|m)?$/); if (m && m[2]) return Math.round(+m[1].replace(',', '.') * (m[2] === 'k' ? 1e3 : 1e6));
+  return +t.replace(/[^\d]/g, '') || 0; }
+// khóa mức nhận đơn từng đại lý (Từ – Đến)
+const inBand_ = (a, x) => (!a.min || x >= a.min) && (!a.max || x <= a.max);
 function stock_(v) {
   const out = [];
   v.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (/^[A-Z]{2}\d{8,}/.test(c) && +r[2] > 0 && String(r[3]).trim() === '' && String(r[7] == null ? '' : r[7]).trim() === '') out.push({ row: i + 1, lot: String(r[0]), code: c, amount: +r[2] }); });
@@ -106,11 +112,11 @@ function pickSet_(items, target, k) {
 // ---------- API cho đại lý ----------
 function mine_(r, a) { return Object.keys(r).filter(c => r[c].a === a.d).map(c => Object.assign({ code: c }, r[c])).sort((x, y) => x.amount - y.amount); }
 function view_(a, s, v, r) {
-  const c = cfg_(), st = stock_(v);
+  const c = cfg_(), st = stock_(v).filter(o => inBand_(a, o.amount));
   const bands = [[0, 500000, '≤500K'], [500000, 1000000, '500K–1Tr'], [1000000, 2000000, '1Tr–2Tr'], [2000000, 4000000, '2Tr–4Tr'], [4000000, 1e12, '>4Tr']]
     .map(b => { const x = st.filter(o => o.amount >= b[0] && o.amount < b[1]); return { t: b[2], n: x.length, sum: x.reduce((t, o) => t + o.amount, 0) }; });
   const rt = rates_()[a.d] || {};
-  return { name: a.name || a.d, d: a.d, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, open: c.open !== false, hold: c.hold || 60,
+  return { name: a.name || a.d, d: a.d, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, open: c.open !== false, hold: c.hold || 60,
     stock: { n: st.length, sum: st.reduce((t, o) => t + o.amount, 0), bands }, mine: mine_(r, a), now: Date.now() };
 }
 function agentInfo(pin) {
@@ -128,7 +134,7 @@ function agentTake(pin, q) {
     const s = sheet_(), v = readAll_(s), r = expire_(s, v);
     const holding = mine_(r, a).filter(x => x.s === 'hold').reduce((t, x) => t + x.amount, 0);
     if (a.limit && holding + target > +a.limit) throw new Error('Vượt giới hạn giữ đơn (' + Number(a.limit).toLocaleString('vi-VN') + 'đ). Đang giữ ' + holding.toLocaleString('vi-VN') + 'đ.');
-    const pool = stock_(v).filter(o => !r[o.code] && (!mn || o.amount >= mn) && (!mx || o.amount <= mx));
+    const pool = stock_(v).filter(o => !r[o.code] && inBand_(a, o.amount) && (!mn || o.amount >= mn) && (!mx || o.amount <= mx));
     const pick = pickSet_(pool, target, k);
     if (!pick.length) throw new Error('Kho không còn bộ đơn phù hợp — thử số tiền khác hoặc nới dải tiền.');
     const now = Date.now();
@@ -164,7 +170,7 @@ function adminInfo(key) {
 }
 function adminSave(key, c) {
   admin_(key);
-  const agents = (c.agents || []).filter(a => a.d && a.pin).map(a => ({ name: String(a.name || a.d).trim(), d: String(a.d).trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'D').replace(/\s+/g, ''), pin: String(a.pin).trim(), rate: +String(a.rate).replace(',', '.') || 0, limit: +String(a.limit || 0).replace(/[^\d]/g, '') || 0, on: a.on !== false }));
+  const agents = (c.agents || []).filter(a => a.d && a.pin).map(a => ({ name: String(a.name || a.d).trim(), d: String(a.d).trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'D').replace(/\s+/g, ''), pin: String(a.pin).trim(), rate: +String(a.rate).replace(',', '.') || 0, limit: +String(a.limit || 0).replace(/[^\d]/g, '') || 0, min: amt_(a.min), max: amt_(a.max), on: a.on !== false }));
   const pins = agents.map(a => a.pin); if (new Set(pins).size !== pins.length) throw new Error('Hai đại lý trùng mã PIN');
   saveCfg_({ sheet: String(c.sheet || '').trim(), hold: Math.max(5, +c.hold || 60), open: c.open !== false, agents });
   return adminInfo(key);
