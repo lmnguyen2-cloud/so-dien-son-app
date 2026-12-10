@@ -50,6 +50,46 @@ function amt_(x) { const t = String(x == null ? '' : x).trim().toLowerCase().rep
   return +t.replace(/[^\d]/g, '') || 0; }
 // khóa mức nhận đơn từng đại lý (Từ – Đến)
 const inBand_ = (a, x) => (!a.min || x >= a.min) && (!a.max || x <= a.max);
+// ---- lấy trộn (bật từng đại lý ở Chủ kho): mức = khoảng giữa các mốc % trong Bang % (vd dưới 400k · từ 400k);
+// mỗi mức có đơn trong lượt lấy thì phải có đủ các loại trăm nghìn của mức đó còn trong kho (2xx·3xx | 4xx·5xx·6xx). Tiền ít thì gom đủ loại nhất có thể.
+const cuts_ = rt => ((rt && rt.tiers) || []).map(t => +t.from).filter(x => x > 0).sort((x, y) => x - y);
+const brk_ = (cuts, x) => cuts.filter(c => x >= c).length, grp_ = x => Math.floor(x / 100000);
+function mixText_(a, rt) { const cuts = cuts_(rt), out = [];
+  for (let b = 0; b <= cuts.length; b++) { const lo = Math.max(b ? cuts[b - 1] : 0, a.min || 0), hi = b < cuts.length ? cuts[b] : (a.max ? a.max : 0);
+    if (hi && hi <= lo) continue; if (a.max && lo > a.max) continue; const g0 = Math.max(grp_(lo), 1), g1 = hi ? grp_(hi - 1) : g0 + 2, gs = [];
+    for (let g = g0; g <= g1 && gs.length < 10; g++) gs.push(g + 'xx'); out.push(gs.join('·') + (hi ? '' : '…')); }
+  return out.join(' | '); }
+function mixPick_(pool, target, cuts) {
+  const sum = x => x.reduce((t, o) => t + o.amount, 0), by = {};
+  pool.forEach(o => { const b = brk_(cuts, o.amount), g = grp_(o.amount); ((by[b] = by[b] || {})[g] = by[b][g] || []).push(o); });
+  Object.keys(by).forEach(b => Object.keys(by[b]).forEach(g => by[b][g].sort((x, y) => x.amount - y.amount)));
+  const B = Object.keys(by).map(Number);
+  // nâng đơn mồi lên đơn lớn hơn cùng loại cho sát số tiền
+  const up = (sel, avail) => { let moved = true; for (let it = 0; moved && it < 50; it++) { moved = false;
+    for (let i = 0; i < sel.length; i++) { const gap = target - sum(sel), x = sel[i], g = grp_(x.amount);
+      let bj = -1; avail.forEach((o, j) => { if (grp_(o.amount) === g && o.amount > x.amount && o.amount - x.amount <= gap && (bj < 0 || o.amount > avail[bj].amount)) bj = j; });
+      if (bj >= 0) { sel[i] = avail.splice(bj, 1)[0]; avail.push(x); moved = true; } } } return sel; };
+  let best = null;
+  for (let m = 1; m < (1 << B.length); m++) {
+    const bs = B.filter((b, i) => m & (1 << i)), seed = [];
+    bs.forEach(b => Object.keys(by[b]).forEach(g => seed.push(by[b][g][0])));
+    if (sum(seed) > target) continue;
+    const S = new Set(seed), rest = pool.filter(o => bs.indexOf(brk_(cuts, o.amount)) >= 0 && !S.has(o));
+    const fill = pickSet_(rest, target - sum(seed), 0), F = new Set(fill);
+    const sel = up(seed.concat(fill), rest.filter(o => !F.has(o)));
+    if (!best || sum(sel) > sum(best)) best = sel;
+  }
+  if (best) return best;
+  // không đủ tiền cho 1 mức trọn bộ: lấy loại thấp trước, chỉ thêm đơn cùng loại đã có
+  let fb = [];
+  B.forEach(b => { const gs = Object.keys(by[b]).map(Number).sort((x, y) => x - y), sel = [];
+    gs.forEach(g => { if (sum(sel) + by[b][g][0].amount <= target) sel.push(by[b][g][0]); });
+    if (!sel.length) return; const G = new Set(sel.map(o => grp_(o.amount))), S = new Set(sel);
+    const rest = pool.filter(o => brk_(cuts, o.amount) === b && G.has(grp_(o.amount)) && !S.has(o));
+    const fill = pickSet_(rest, target - sum(sel), 0), F = new Set(fill), out = up(sel.concat(fill), rest.filter(o => !F.has(o)));
+    if (out.length && (!fb.length || new Set(out.map(o => grp_(o.amount))).size > new Set(fb.map(o => grp_(o.amount))).size || sum(out) > sum(fb) && new Set(out.map(o => grp_(o.amount))).size === new Set(fb.map(o => grp_(o.amount))).size)) fb = out; });
+  return fb;
+}
 function stock_(v) {
   const out = [];
   v.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (/^[A-Z]{2}\d{8,}/.test(c) && +r[2] > 0 && String(r[3]).trim() === '' && String(r[7] == null ? '' : r[7]).trim() === '') out.push({ row: i + 1, lot: String(r[0]), code: c, amount: +r[2] }); });
@@ -119,7 +159,7 @@ function view_(a, s, v, r) {
   const bands = [[0, 500000, '≤500K'], [500000, 1000000, '500K–1Tr'], [1000000, 2000000, '1Tr–2Tr'], [2000000, 4000000, '2Tr–4Tr'], [4000000, 1e12, '>4Tr']]
     .map(b => { const x = st.filter(o => o.amount >= b[0] && o.amount < b[1]); return { t: b[2], n: x.length, sum: x.reduce((t, o) => t + o.amount, 0) }; });
   const rt = rates_()[a.d] || {};
-  return { name: a.name || a.d, d: a.d, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, chk: chkView_(a), open: c.open !== false, hold: c.hold || 60,
+  return { name: a.name || a.d, d: a.d, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, mix: !!a.mix, mixTxt: a.mix ? mixText_(a, rt) : '', chk: chkView_(a), open: c.open !== false, hold: c.hold || 60,
     stock: { n: st.length, sum: st.reduce((t, o) => t + o.amount, 0), bands }, mine: mine_(r, a), now: Date.now() };
 }
 function agentInfo(pin) {
@@ -137,8 +177,11 @@ function agentTake(pin, q) {
     const s = sheet_(), v = readAll_(s), r = expire_(s, v);
     const holding = mine_(r, a).filter(x => x.s === 'hold').reduce((t, x) => t + x.amount, 0);
     if (a.limit && holding + target > +a.limit) throw new Error('Vượt giới hạn giữ đơn (' + Number(a.limit).toLocaleString('vi-VN') + 'đ). Đang giữ ' + holding.toLocaleString('vi-VN') + 'đ.');
-    const pool = stock_(v).filter(o => !r[o.code] && inBand_(a, o.amount) && (!mn || o.amount >= mn) && (!mx || o.amount <= mx));
-    const pick = pickSet_(pool, target, k);
+    let lo = mn, hi = mx; const cuts = cuts_(rt);
+    if (a.mix) { // lấy trộn: dải tự chọn nới ra trọn mức, bỏ chọn số đơn
+      if (lo) { const b = brk_(cuts, lo); lo = b ? cuts[b - 1] : 0; } if (hi) { const b = brk_(cuts, hi); hi = b < cuts.length ? cuts[b] - 1 : 0; } }
+    const pool = stock_(v).filter(o => !r[o.code] && inBand_(a, o.amount) && (!lo || o.amount >= lo) && (!hi || o.amount <= hi));
+    const pick = a.mix ? mixPick_(pool, target, cuts) : pickSet_(pool, target, k);
     if (!pick.length) throw new Error('Kho không còn bộ đơn phù hợp — thử số tiền khác hoặc nới dải tiền.');
     const now = Date.now();
     pick.forEach(o => { const g = tagOf(o.amount); s.getRange(o.row, 4).setValue(a.d); if (g.t) s.getRange(o.row, 9).setValue(g.t); r[o.code] = { a: a.d, t: now, s: 'hold', amount: o.amount, lot: o.lot, ty: ty, p: g.p }; v[o.row - 1][3] = a.d; });
@@ -210,7 +253,7 @@ function adminInfo(key) {
 }
 function adminSave(key, c) {
   admin_(key);
-  const agents = (c.agents || []).filter(a => a.d && a.pin).map(a => ({ name: String(a.name || a.d).trim(), d: String(a.d).trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'D').replace(/\s+/g, ''), pin: String(a.pin).trim(), rate: +String(a.rate).replace(',', '.') || 0, limit: +String(a.limit || 0).replace(/[^\d]/g, '') || 0, min: amt_(a.min), max: amt_(a.max), on: a.on !== false }));
+  const agents = (c.agents || []).filter(a => a.d && a.pin).map(a => ({ name: String(a.name || a.d).trim(), d: String(a.d).trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'D').replace(/\s+/g, ''), pin: String(a.pin).trim(), rate: +String(a.rate).replace(',', '.') || 0, limit: +String(a.limit || 0).replace(/[^\d]/g, '') || 0, min: amt_(a.min), max: amt_(a.max), mix: !!a.mix, on: a.on !== false }));
   const pins = agents.map(a => a.pin); if (new Set(pins).size !== pins.length) throw new Error('Hai đại lý trùng mã PIN');
   saveCfg_({ sheet: String(c.sheet || '').trim(), hold: Math.max(5, +c.hold || 60), open: c.open !== false, agents });
   return adminInfo(key);

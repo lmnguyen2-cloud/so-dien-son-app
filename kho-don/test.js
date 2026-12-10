@@ -42,3 +42,20 @@ env.bang.push(['01/12/2026 08:00','DUCVENUS',2,2,''],['09/12/2026 08:00','DUCVEN
   try{S.agentCheck('5678',keep);console.log('dup FAIL')}catch(e){console.log('dup ok:',e.message)}
   q({a:'chkPush',key:KEY,id:p1.reqs[0].id,rows:[{code:keep[0],rem:0,st:'Đã thanh toán'},{code:keep[1],rem:123000,st:'Chưa thanh toán'},{code:'PB11079999999',rem:0}]});
   cv=S.agentCheckView('5678');console.log('result',JSON.stringify(cv.res),cv.on,cv.pend, cv.res[keep[0]].rem===0&&cv.res[keep[1]].rem===123000&&cv.on&&!cv.pend?'CHK OK':'CHK FAIL'); }
+// lấy trộn: DUCVENUS 200k–700k, dưới 400k 1% · từ 400k 1,2%; mỗi mức có đơn thì phải đủ loại trăm nghìn
+{ env.bang.push(['10/12/2026 09:00','DUCVENUS',1,1,0],['10/12/2026 09:00','DUCVENUS',1.2,1.2,400000]);
+  const c=S.cfg_();c.agents=c.agents.map(a=>a.pin==='5678'?Object.assign({},a,{min:'200k',max:'700k',mix:true}):a);S.adminSave(KEY,c);
+  const L=env.rows[0][0];[210000,250000,320000,380000,650000].forEach((m,i)=>env.rows.splice(env.rows.length-1,0,[L,'PB1107009'+String(i).padStart(4,'0'),m,'','','','','']));
+  const back=()=>{const a=S.agentInfo('5678');S.agentReturn('5678',a.mine.filter(x=>x.s==='hold').map(x=>x.code));};back();
+  const info=S.agentInfo('5678');console.log('mixTxt',info.mix,info.mixTxt);
+  const G=x=>Math.floor(x/1e5),B=x=>x<400000?0:1;
+  const have={};env.rows.forEach(r=>{if(/^PB/.test(String(r[1]))&&+r[2]>=200000&&+r[2]<=700000&&!r[3]&&!r[7]){(have[B(+r[2])]=have[B(+r[2])]||new Set()).add(G(+r[2]))}});
+  let ok=true;
+  [3000000,1600000,900000,690000,450000].forEach(T=>{back();const v=S.agentTake('5678',{target:T,k:1,ty:'TD'});const am=env.rows.filter(r=>v.picked.includes(r[1])).map(r=>+r[2]).sort((a,b)=>a-b);
+    const by={};am.forEach(a=>(by[B(a)]=by[B(a)]||new Set()).add(G(a)));const full=Object.keys(by).every(b=>by[b].size===have[b].size);
+    const sum=am.reduce((t,a)=>t+a,0);console.log('mix',T,am.map(a=>Math.round(a/1e3)+'k').join(' '),'sum',sum,full?'đủ loại':'thiếu loại');
+    const lowest=Object.keys(by).length===1&&[...by[Object.keys(by)[0]]].sort().every((g,i,arr)=>[...have[Object.keys(by)[0]]].sort()[i]===g);
+    if(sum>T||!am.length||!(full||lowest))ok=false;});
+  back();const v=S.agentTake('5678',{target:690000,min:600000,max:700000});const am=env.rows.filter(r=>v.picked.includes(r[1])).map(r=>+r[2]);
+  console.log('cherry 6xx try',am.join(','));if(am.length===1&&am[0]>=600000)ok=false;
+  console.log(ok?'MIX OK':'MIX FAIL');back(); }
