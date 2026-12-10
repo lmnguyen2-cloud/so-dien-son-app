@@ -12,9 +12,13 @@ function saveCfg_(c) { P.setProperty('cfg', JSON.stringify(c)); }
 function res_() { return JSON.parse(P.getProperty('res') || '{}'); }
 function saveRes_(r) { P.setProperty('res', JSON.stringify(r)); }
 
+const APP_FNS = ['agentInfo', 'agentTake', 'agentDone', 'agentReturn', 'agentFinish', 'agentCheck', 'agentCheckView'];
+const appFn_ = n => ({ agentInfo, agentTake, agentDone, agentReturn, agentFinish, agentCheck, agentCheckView })[n];
 function doGet(e) {
   if (e && e.parameter && e.parameter.q) { let out;   // API JSON cho app Sổ (trạm check) — cần mã quản lý
-    try { const b = JSON.parse(e.parameter.q); admin_(b.key); out = Object.assign({ ok: true }, api_(b)); } catch (err) { out = { ok: false, err: err.message }; }
+    try { const b = JSON.parse(e.parameter.q);
+      if (b.fn) { if (APP_FNS.indexOf(b.fn) < 0) throw new Error('Lệnh không hợp lệ'); out = { ok: true, r: appFn_(b.fn).apply(null, b.args || []) }; }   // app Kho Đơn (điện thoại): chỉ lệnh đại lý, cần PIN
+      else { admin_(b.key); out = Object.assign({ ok: true }, api_(b)); } } catch (err) { out = { ok: false, err: err.message }; }
     return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON); }
   return HtmlService.createHtmlOutputFromFile('Index').setTitle('Kho đơn Điện Sơn')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');

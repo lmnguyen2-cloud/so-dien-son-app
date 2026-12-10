@@ -26,4 +26,5 @@ A=../app/src/main/assets
 { echo '<!doctype html><html lang="vi"><head><meta charset="utf-8">'; sed 's#^<style>#</head><body><style>#' so-dien-son.html; echo '</body></html>'; } > $A/index.html
 cp tram.min.js $A/tram.js; cp core.min.js $A/core.js
 mkdir -p ../thu/src/main/assets && cp ../thu-dien/app.html ../thu/src/main/assets/index.html
+python3 ../kho-don/make-app.py
 echo "Đã dựng xong. Đẩy lên main để GitHub tự build APK."
