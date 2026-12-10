@@ -59,7 +59,7 @@ function mixText_(a, rt) { const cuts = cuts_(rt), out = [];
     if (hi && hi <= lo) continue; if (a.max && lo > a.max) continue; const g0 = Math.max(grp_(lo), 1), g1 = hi ? grp_(hi - 1) : g0 + 2, gs = [];
     for (let g = g0; g <= g1 && gs.length < 10; g++) gs.push(g + 'xx'); out.push(gs.join('·') + (hi ? '' : '…')); }
   return out.join(' | '); }
-function mixPick_(pool, target, cuts) {
+function mixPick_(pool, target, cuts, k) {
   const sum = x => x.reduce((t, o) => t + o.amount, 0), by = {};
   pool.forEach(o => { const b = brk_(cuts, o.amount), g = grp_(o.amount); ((by[b] = by[b] || {})[g] = by[b][g] || []).push(o); });
   Object.keys(by).forEach(b => Object.keys(by[b]).forEach(g => by[b][g].sort((x, y) => x.amount - y.amount)));
@@ -73,9 +73,10 @@ function mixPick_(pool, target, cuts) {
   for (let m = 1; m < (1 << B.length); m++) {
     const bs = B.filter((b, i) => m & (1 << i)), seed = [];
     bs.forEach(b => Object.keys(by[b]).forEach(g => seed.push(by[b][g][0])));
-    if (sum(seed) > target) continue;
+    if (sum(seed) > target || (k && seed.length > k)) continue;
     const S = new Set(seed), rest = pool.filter(o => bs.indexOf(brk_(cuts, o.amount)) >= 0 && !S.has(o));
-    const fill = pickSet_(rest, target - sum(seed), 0), F = new Set(fill);
+    const fill = k ? (k > seed.length ? pickSet_(rest, target - sum(seed), k - seed.length) : []) : pickSet_(rest, target - sum(seed), 0), F = new Set(fill);
+    if (k && seed.length + fill.length !== k) continue;
     const sel = up(seed.concat(fill), rest.filter(o => !F.has(o)));
     if (!best || sum(sel) > sum(best)) best = sel;
   }
@@ -83,10 +84,11 @@ function mixPick_(pool, target, cuts) {
   // không đủ tiền cho 1 mức trọn bộ: lấy loại thấp trước, chỉ thêm đơn cùng loại đã có
   let fb = [];
   B.forEach(b => { const gs = Object.keys(by[b]).map(Number).sort((x, y) => x - y), sel = [];
-    gs.forEach(g => { if (sum(sel) + by[b][g][0].amount <= target) sel.push(by[b][g][0]); });
+    gs.forEach(g => { if (sum(sel) + by[b][g][0].amount <= target && (!k || sel.length < k)) sel.push(by[b][g][0]); });
     if (!sel.length) return; const G = new Set(sel.map(o => grp_(o.amount))), S = new Set(sel);
     const rest = pool.filter(o => brk_(cuts, o.amount) === b && G.has(grp_(o.amount)) && !S.has(o));
-    const fill = pickSet_(rest, target - sum(sel), 0), F = new Set(fill), out = up(sel.concat(fill), rest.filter(o => !F.has(o)));
+    const fill = k ? (k > sel.length ? pickSet_(rest, target - sum(sel), k - sel.length) : []) : pickSet_(rest, target - sum(sel), 0), F = new Set(fill), out = up(sel.concat(fill), rest.filter(o => !F.has(o)));
+    if (k && out.length !== k) return;
     if (out.length && (!fb.length || new Set(out.map(o => grp_(o.amount))).size > new Set(fb.map(o => grp_(o.amount))).size || sum(out) > sum(fb) && new Set(out.map(o => grp_(o.amount))).size === new Set(fb.map(o => grp_(o.amount))).size)) fb = out; });
   return fb;
 }
@@ -178,10 +180,10 @@ function agentTake(pin, q) {
     const holding = mine_(r, a).filter(x => x.s === 'hold').reduce((t, x) => t + x.amount, 0);
     if (a.limit && holding + target > +a.limit) throw new Error('Vượt giới hạn giữ đơn (' + Number(a.limit).toLocaleString('vi-VN') + 'đ). Đang giữ ' + holding.toLocaleString('vi-VN') + 'đ.');
     let lo = mn, hi = mx; const cuts = cuts_(rt);
-    if (a.mix) { // lấy trộn: dải tự chọn nới ra trọn mức, bỏ chọn số đơn
+    if (a.mix) { // lấy trộn: dải tự chọn nới ra trọn mức
       if (lo) { const b = brk_(cuts, lo); lo = b ? cuts[b - 1] : 0; } if (hi) { const b = brk_(cuts, hi); hi = b < cuts.length ? cuts[b] - 1 : 0; } }
     const pool = stock_(v).filter(o => !r[o.code] && inBand_(a, o.amount) && (!lo || o.amount >= lo) && (!hi || o.amount <= hi));
-    const pick = a.mix ? mixPick_(pool, target, cuts) : pickSet_(pool, target, k);
+    const pick = a.mix ? mixPick_(pool, target, cuts, k) : pickSet_(pool, target, k);
     if (!pick.length) throw new Error('Kho không còn bộ đơn phù hợp — thử số tiền khác hoặc nới dải tiền.');
     const now = Date.now();
     pick.forEach(o => { const g = tagOf(o.amount); s.getRange(o.row, 4).setValue(a.d); if (g.t) s.getRange(o.row, 9).setValue(g.t); r[o.code] = { a: a.d, t: now, s: 'hold', amount: o.amount, lot: o.lot, ty: ty, p: g.p }; v[o.row - 1][3] = a.d; });
@@ -227,7 +229,8 @@ function agentCheck(pin, codes) {
 }
 function agentCheckView(pin) { return chkView_(agentByPin_(pin)); }
 function api_(b) {
-  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) { if (b.a === 'chkPull') return { reqs: [], busy: true }; throw new Error('Kho đang bận, thử lại'); }
   try { const c = chk_(), now = Date.now();
     if (b.a === 'chkPull') { c.seen = now; const reqs = c.q.filter(x => x.st === 'wait' || (x.st === 'run' && now - x.rt > 5 * 60000));
       reqs.forEach(x => { x.st = 'run'; x.rt = now; }); saveChk_(c); return { reqs: reqs.map(x => ({ id: x.id, a: x.a, codes: x.codes })) }; }

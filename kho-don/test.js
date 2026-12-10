@@ -51,11 +51,14 @@ env.bang.push(['01/12/2026 08:00','DUCVENUS',2,2,''],['09/12/2026 08:00','DUCVEN
   const G=x=>Math.floor(x/1e5),B=x=>x<400000?0:1;
   const have={};env.rows.forEach(r=>{if(/^PB/.test(String(r[1]))&&+r[2]>=200000&&+r[2]<=700000&&!r[3]&&!r[7]){(have[B(+r[2])]=have[B(+r[2])]||new Set()).add(G(+r[2]))}});
   let ok=true;
-  [3000000,1600000,900000,690000,450000].forEach(T=>{back();const v=S.agentTake('5678',{target:T,k:1,ty:'TD'});const am=env.rows.filter(r=>v.picked.includes(r[1])).map(r=>+r[2]).sort((a,b)=>a-b);
+  [3000000,1600000,900000,690000,450000].forEach(T=>{back();const v=S.agentTake('5678',{target:T,ty:'TD'});const am=env.rows.filter(r=>v.picked.includes(r[1])).map(r=>+r[2]).sort((a,b)=>a-b);
     const by={};am.forEach(a=>(by[B(a)]=by[B(a)]||new Set()).add(G(a)));const full=Object.keys(by).every(b=>by[b].size===have[b].size);
     const sum=am.reduce((t,a)=>t+a,0);console.log('mix',T,am.map(a=>Math.round(a/1e3)+'k').join(' '),'sum',sum,full?'đủ loại':'thiếu loại');
     const lowest=Object.keys(by).length===1&&[...by[Object.keys(by)[0]]].sort().every((g,i,arr)=>[...have[Object.keys(by)[0]]].sort()[i]===g);
     if(sum>T||!am.length||!(full||lowest))ok=false;});
   back();const v=S.agentTake('5678',{target:690000,min:600000,max:700000});const am=env.rows.filter(r=>v.picked.includes(r[1])).map(r=>+r[2]);
   console.log('cherry 6xx try',am.join(','));if(am.length===1&&am[0]>=600000)ok=false;
+  [[3000000,5],[3000000,10],[1600000,3],[2000000,1],[800000,2]].forEach(([T,k])=>{back();let v;try{v=S.agentTake('5678',{target:T,k})}catch(e){console.log('mix k',k,T,'không có bộ');return}const am=env.rows.filter(r=>v.picked.includes(r[1])).map(r=>+r[2]).sort((a,b)=>a-b);
+    const by={};am.forEach(a=>(by[B(a)]=by[B(a)]||new Set()).add(G(a)));const full=Object.keys(by).every(b=>by[b].size===have[b].size);
+    console.log('mix k',k,T,am.map(a=>Math.round(a/1e3)+'k').join(' '),full?'đủ loại':'thiếu loại');if(am.length&&am.length!==k)ok=false;if(k>=5&&!full)ok=false;});
   console.log(ok?'MIX OK':'MIX FAIL');back(); }

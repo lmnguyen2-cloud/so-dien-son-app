@@ -60,7 +60,7 @@ input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:
     <label>Số tiền cần lấy<input id="t-target" inputmode="numeric" placeholder="vd 5.000.000"></label>
     <div class="chips" id="t-chips"></div>
     <div><div class="muted" style="font-weight:600;margin-bottom:4px">Số đơn</div>
-      <div class="seg" id="t-k"><button data-k="0" aria-pressed="true">Bất kỳ</button><button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="x">Khác</button></div>
+      <div class="seg" id="t-k"><button data-k="0" aria-pressed="true">Bất kỳ</button><button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="10">10</button><button data-k="x">Khác</button></div>
       <input id="t-kx" inputmode="numeric" placeholder="Số đơn" hidden style="margin-top:6px;max-width:140px"></div>
     <div><div class="muted" style="font-weight:600;margin-bottom:4px">Loại đơn</div>
       <div class="seg" id="t-ty"><button data-t="TD">Tín dụng</button><button data-t="VTS">VTS</button><button data-t="" aria-pressed="true">Chưa rõ</button></div></div>
@@ -132,7 +132,7 @@ function copy(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.r
 let PIN=ls.get('pin'),V=null,K=0,TY='';
 function showAgent(v){V=v;$('v-login').hidden=true;$('v-agent').hidden=false;
   $('a-name').textContent=v.name;$('a-rate').innerHTML=(v.td==null&&v.vts==null)?'—':(v.tiers&&v.tiers.length>1)?v.tiers.map(t=>`<div style="font-size:14px;white-space:nowrap">${t.from?'từ '+(t.from>=1e6?(t.from/1e6+'tr').replace('.',','):Math.round(t.from/1e3)+'k'):'dưới '+(v.tiers[1].from>=1e6?(v.tiers[1].from/1e6+'tr'):Math.round(v.tiers[1].from/1e3)+'k')}: TD ${t.td==null?'—':pct(t.td)} · VTS ${t.vts==null?'—':pct(t.vts)}</div>`).join(''):`TD ${v.td==null?'—':pct(v.td)}<br>VTS ${v.vts==null?'—':pct(v.vts)}`;$('a-limit').textContent=[v.limit?`Giữ tối đa ${dots(v.limit)}đ cùng lúc`:'',(v.min||v.max)?`Mức đơn của anh/chị: ${v.min?dots(v.min):'0'} – ${v.max?dots(v.max):'không giới hạn'}`:'',v.mix?`Lấy trộn: mỗi lượt có đủ loại ${v.mixTxt}`:''].filter(Boolean).join(' · ');
-  $('t-k').parentElement.hidden=!!v.mix;if(v.mix)K=0;
+
   $('a-stock').innerHTML=v.open?`Kho còn <b>${v.stock.n}</b> đơn · <b>${dots(v.stock.sum)}</b>`:'<span class="pill b">Kho đang tạm đóng</span>';
   $('a-bands').innerHTML=v.stock.bands.map(b=>`<button data-b="${esc(b.t)}" disabled>${esc(b.t)} · ${b.n} đơn</button>`).join('');
   $('take-card').hidden=!v.open;
@@ -146,7 +146,7 @@ function showAgent(v){V=v;$('v-login').hidden=true;$('v-agent').hidden=false;
   ['m-copy','m-done','m-ret','m-fin'].forEach(i=>$(i).disabled=!hold.length);$('m-chk').disabled=!v.mine.length||!!(v.chk&&v.chk.pend);
   const ck=v.chk||{};$('m-chkst').innerHTML=ck.pend?'⏳ Đang chờ trạm check cước…':ck.on?'🟢 Trạm check cước đang mở — tích đơn rồi bấm "Check cước" (không tích = check tất cả).':`⚪ Trạm check cước đang tắt${ck.seen?' (mở lần cuối '+new Date(ck.seen).toLocaleString('vi-VN')+')':''} — anh Sơn mở vào buổi sáng. Vẫn bấm check được, trạm mở sẽ tự chạy.`;
   $('d-card').hidden=!done.length;$('d-tbl').innerHTML='<tr><th>Mã</th><th style="text-align:right">Số tiền</th><th>Cước</th></tr>'+done.map(x=>`<tr><td>${x.code}</td><td class="n">${dots(x.amount)}</td><td>${cuoc(x.code)}</td></tr>`).join('');
-  clearTimeout(window._cp);if(ck.pend)window._cp=setTimeout(async()=>{try{showAgent(await call('agentInfo',PIN))}catch(e){}},6000);
+  clearTimeout(window._cp);if(ck.pend)window._cp=setTimeout(async()=>{try{const c2=await call('agentCheckView',PIN);if(c2.pend){V.chk=c2;showAgent(V)}else showAgent(await call('agentInfo',PIN))}catch(e){showAgent(V)}},5000);
   $('t-chips').innerHTML=[1,2,3,5,10,15,20].map(m=>`<button data-v="${m*1e6}" aria-pressed="${num($('t-target').value)===m*1e6}">${m}Tr</button>`).join('');
 }
 async function login(p){msg('login-msg','Đang vào…','okm');try{const v=await call('agentInfo',p);PIN=p;ls.set('pin',p);msg('login-msg','');showAgent(v)}catch(e){msg('login-msg',e.message);ls.set('pin',null)}}

@@ -85,7 +85,7 @@ body.kb .brand,body.kb #nhap-warn{display:none!important}
 
 <div class="wrap">
 <header>
-  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.12</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
+  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.13</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
   <nav role="tablist">
     <button role="tab" data-tab="lo" aria-selected="false" id="t-lo">Nhận lô</button>
     <button role="tab" data-tab="bank" aria-selected="true" id="t-bank">Bank khách</button>
@@ -197,7 +197,7 @@ body.kb .brand,body.kb #nhap-warn{display:none!important}
       <label style="flex:0 1 90px">% bán<input id="f-rate" inputmode="decimal"></label>
     </div>
     <div class="chips" id="f-chips"></div>
-    <div><label>Số đơn</label><div class="seg" id="f-k"><button data-k="">Bất kỳ</button><button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="x">Khác</button></div><input id="f-kx" inputmode="numeric" placeholder="Số đơn" hidden style="margin-top:6px;max-width:140px"></div>
+    <div><label>Số đơn</label><div class="seg" id="f-k"><button data-k="">Bất kỳ</button><button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="10">10</button><button data-k="x">Khác</button></div><input id="f-kx" inputmode="numeric" placeholder="Số đơn" hidden style="margin-top:6px;max-width:140px"></div>
     <div><label>Loại đơn (chốt % lúc giao)</label><div class="seg" id="f-ty"><button data-t="TD">Tín dụng</button><button data-t="VTS">VTS</button><button data-t="">Chưa rõ</button></div></div>
     <p class="hint" id="f-sum"></p>
     <details id="f-adv"><summary>Nâng cao — lọc dải tiền, đại lý, đợt</summary>
@@ -1372,7 +1372,7 @@ async function kdTick(){if(!KD.on)return;clearTimeout(KD.t);
   catch(e){$('kd-note').textContent='⚠ '+e.message+' — thử lại sau 30 giây.';KD.t=setTimeout(kdTick,30000);return}
   KD.t=setTimeout(kdTick,KD.busy?5000:15000)}
 window.kdDone=async R=>{const b=KD.busy;KD.busy=null;if(!b)return;const rows=(R.rows||[]).map(r=>({code:r.code,rem:r.rem,st:r.st||''}));
-  try{await kdCall('chkPush',{id:b.id,rows});KD.n++;const z=rows.filter(r=>r.rem===0).length,c=rows.filter(r=>r.rem>0).length,e=rows.filter(r=>r.rem==null).length;kdLog(`${b.a}: ${rows.length} mã · 0đ ${z} · còn ${c}${e?' · lỗi '+e:''}${R.stop?' · '+R.stop:''}`)}
+  try{let er;for(let i=0;i<4;i++){try{await kdCall('chkPush',{id:b.id,rows});er=null;break}catch(e){er=e;$('kd-note').textContent=`Gửi kết quả cho ${b.a} chưa được, thử lại (${i+1}/4)…`;await new Promise(r=>setTimeout(r,4000))}}if(er)throw er;KD.n++;const z=rows.filter(r=>r.rem===0).length,c=rows.filter(r=>r.rem>0).length,e=rows.filter(r=>r.rem==null).length;kdLog(`${b.a}: ${rows.length} mã · 0đ ${z} · còn ${c}${e?' · lỗi '+e:''}${R.stop?' · '+R.stop:''}`)}
   catch(err){kdLog(`Không gửi được kết quả cho ${b.a}: ${err.message}`)}
   if(KD.on){clearTimeout(KD.t);KD.t=setTimeout(kdTick,500)}};
 $('kd-on').onclick=async()=>{if(KD.on){KD.on=false;clearTimeout(KD.t);kdBtn();$('kd-note').textContent='Trạm đang tắt.';return}
