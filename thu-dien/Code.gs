@@ -24,7 +24,8 @@ function doPost(e) {
     const b = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const f = API[b.a];
     if (!f) throw new Error('Lệnh không hợp lệ');
-    return out_(Object.assign({ ok: true }, f(b)));
+    const o = f(b); try { soFlushMaybe_(); } catch (e) { }
+    return out_(Object.assign({ ok: true }, o));
   } catch (err) { return out_({ ok: false, err: String(err && err.message || err) }); }
 }
 
@@ -113,7 +114,7 @@ function view_(a, ky) {
   v.forEach((r, i) => { if (kyTxt_(r[0]) !== ky || !String(r[1]).trim()) return; const wo = wasOwe_(r), owe = r[4] === OWE, done = r[4] === DONE;
     // khách nợ: luôn hiện (kể cả sổ tổng đã làm / cước về 0) tới khi đại lý bấm Đã thu; đã thu + sổ tổng đã làm → ẩn
     if (wo && done && soPaidNote_(r)) return;
-    list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: (+r[3] || 0) || (wo ? +r[C_NO] || 0 : 0), done, paid: r[4] === PAID, skip: r[4] === SKIP, owe, owed: wo, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]), absent: +r[11] || 0, sent: String(r[12] || ''), vtp: tTxt_(r[13]), so: /^Vào sổ/.test(String(r[C_SO] || '')) ? String(r[C_SO]) : '' }); });
+    list.push({ row: i + 2, code: String(r[1]).trim(), name: String(r[2]), amount: (+r[3] || 0) || (wo ? +r[C_NO] || 0 : 0), done, paid: r[4] === PAID, skip: r[4] === SKIP, owe, owed: wo, at: tTxt_(r[5]), note: String(r[6]), addr: String(r[7]), geo: String(r[8]), appt: tTxt_(r[9]), absent: +r[11] || 0, sent: String(r[12] || ''), vtp: tTxt_(r[13]), so: /^Vào sổ/.test(String(r[C_SO] || '')) ? String(r[C_SO]) : '', soWait: soQ_(r[C_SO]) ? String(r[C_SO]).slice(7, 12) : '' }); });
   for (let i = list.length - 1; i >= 0; i--) { const x = list[i]; if (!(x.amount > 0) && !x.done && !x.paid && !x.owe) list.splice(i, 1); }
   list.forEach(x => { const q = R[x.code.toUpperCase()]; if (q) { x.route = q.t; x.ord = q.o; if (!x.name && q.name) x.name = q.name; if (!x.addr && q.addr) x.addr = q.addr; } });
   return { agent: { name: a.name, src: a.src, phone: a.phone }, ky, rows: list };
@@ -155,8 +156,29 @@ function soDel_(code) {
   return false;
 }
 // sau khi đại lý bấm Đã thu: đủ mức thì tự ghi vào sổ tổng; lỗi thì ghi "Lỗi sổ" để thử lại khi đồng bộ
+const SO_WAIT = 10 * 60 * 1000;   // chờ 10 phút sau khi bấm Đã thu mới ghi sổ (cho đại lý kịp hủy nếu bấm nhầm)
+const soQ_ = v => { const m = String(v || '').match(/^Chờ sổ .*\[(\d+)\]$/); return m ? +m[1] : 0; };   // thời điểm hẹn ghi (ms)
+const soOk_ = (src, r) => { const amt = +r[3] || 0, min = soMin_(src); return min != null && amt >= min && !wasOwe_(r); };
+function soQueue_(src, s, i, r) {
+  if (!soOk_(src, r) || String(r[C_SO] || '').trim()) return;
+  const due = Date.now() + SO_WAIT; s.getRange(i, C_SO + 1).setValue('Chờ sổ ' + Utilities.formatDate(new Date(due), TZ, 'HH:mm') + ' [' + due + ']'); P.setProperty('soPend', '1');
+}
+// ghi các mã đã tới giờ (và thử lại mã lỗi) — chạy sau mỗi lệnh từ app (≤1 lần/phút) + trình kích hoạt soFlush 5 phút/lần
+function soFlush_() {
+  let left = 0, done = 0;
+  agents_().forEach(a => { const s = agentTab_(a.src), rows = rows_(s);
+    rows.forEach((r, i) => { const q = String(r[C_SO] || ''); if (r[4] !== DONE) return; const due = soQ_(q), err = /^Lỗi sổ/.test(q); if (!due && !err) return;
+      if (due && due > Date.now()) { left++; return; } const t = soAuto_(a.src, s, i + 2, r); if (/^Lỗi/.test(t || '')) left++; else done++; }); });
+  if (left) P.setProperty('soPend', '1'); else P.deleteProperty('soPend');
+  return { done, left };
+}
+function soFlushMaybe_() {
+  if (!P.getProperty('soPend')) return; const last = +P.getProperty('flushAt') || 0; if (Date.now() - last < 60 * 1000) return;
+  P.setProperty('flushAt', String(Date.now())); locked_(soFlush_);
+}
+function soFlush() { P.setProperty('flushAt', String(Date.now())); return locked_(soFlush_); }   // trình kích hoạt theo giờ
 function soAuto_(src, s, i, r) {
-  const amt = +r[3] || 0, min = soMin_(src); if (min == null || amt < min || wasOwe_(r) || String(r[C_SO] || '').trim() && !/^Lỗi sổ/.test(String(r[C_SO]))) return;
+  const amt = +r[3] || 0; if (!soOk_(src, r) || String(r[C_SO] || '').trim() && !/^(Lỗi sổ|Chờ sổ)/.test(String(r[C_SO]))) return;
   let t; try { t = soAdd_(src, r[1], amt); } catch (e) { t = 'Lỗi sổ: ' + String(e.message).slice(0, 80); }
   s.getRange(i, C_SO + 1).setValue(t); return t;
 }
@@ -175,7 +197,6 @@ function sync_(force) {
   let marked = 0;
   agents_().forEach(a => { const s = agentTab_(a.src), rows = rows_(s), ky = curKy_(rows);
     rows.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (kyTxt_(r[0]) !== ky) return;
-      if (r[4] === DONE && /^Lỗi sổ/.test(String(r[C_SO] || ''))) soAuto_(a.src, s, i + 2, r);
       if (paid[c] && (r[4] === OWE || (r[4] === DONE && wasOwe_(r))) && !soPaidNote_(r)) { s.getRange(i + 2, 7).setValue(String(r[6] ? r[6] + ' · ' : '') + 'Sổ tổng: ' + paid[c] + ' đã làm'); return; }
       if (r[4] === DONE || r[4] === PAID || r[4] === OWE || !paid[c]) return;
       s.getRange(i + 2, 4, 1, 4).setValues([[0, PAID, now_(), String(r[6] ? r[6] + ' · ' : '') + 'Sổ tổng: ' + paid[c] + ' đã làm, cước cũ ' + r[3]]]); marked++; }); });
@@ -196,7 +217,7 @@ const API = {
   done(b) {
     const a = agentByPin_(b.pin);
     return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code);
-      if (x.r[4] !== DONE) { s.getRange(x.i, 5, 1, 2).setValues([[DONE, now_()]]); soAuto_(a.src, s, x.i, x.r); }
+      if (x.r[4] !== DONE) { s.getRange(x.i, 5, 1, 2).setValues([[DONE, now_()]]); soQueue_(a.src, s, x.i, x.r); }
       const g = geo_(b.lat, b.lng); if (g) { s.getRange(x.i, 11).setValue(g); if (!String(x.r[8]).trim()) s.getRange(x.i, 9).setValue(g); }
       if (String(x.r[9]).trim()) s.getRange(x.i, 10).setValue('');
       if (b.name != null && String(b.name).trim() && !String(x.r[2]).trim()) s.getRange(x.i, 3).setValue(String(b.name).trim());

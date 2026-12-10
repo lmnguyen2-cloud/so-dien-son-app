@@ -71,7 +71,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 <div class="wrap">
   <!-- Đăng nhập -->
   <div id="v-login" class="card" style="margin-top:24px">
-    <h1>Thu Điện <small class="ver">2.9</small></h1>
+    <h1>Thu Điện <small class="ver">2.10</small></h1>
     <p class="muted" style="margin:0">Nhập mã PIN anh Sơn cấp. Máy sẽ nhớ cho lần sau.</p>
     <input id="pin" inputmode="numeric" autocomplete="off" placeholder="Mã PIN" style="font-size:22px;letter-spacing:4px;text-align:center">
     <button class="btn" id="go">Vào</button>
@@ -80,7 +80,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 
   <!-- Danh sách -->
   <div id="v-main" hidden>
-    <div class="top"><div><div class="muted">Kỳ <span id="ky"></span> · Thu Điện <span class="ver2">2.9</span></div><h1 id="who" style="margin:0"></h1></div>
+    <div class="top"><div><div class="muted">Kỳ <span id="ky"></span> · Thu Điện <span class="ver2">2.10</span></div><h1 id="who" style="margin:0"></h1></div>
       <div class="row" style="flex:0 0 auto"><button class="icon" id="open-rep" aria-label="Báo cáo">📊</button><button class="icon" id="reload" aria-label="Tải lại">⟳</button><button class="icon" id="open-set" aria-label="Cài đặt">⚙</button></div></div>
     <div id="ck-bar" hidden></div>
 <div id="vtp-bar" hidden></div>
@@ -276,7 +276,7 @@ function openItem(code){const r=V.rows.find(x=>x.code===code);if(!r)return;CUR=r
   $('d-when').value=r.appt?r.appt.replace(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}:\d{2})$/,'$3-$2-$1T$4'):'';
   if(r.owe&&!r.done)$('d-state').innerHTML+=`<div class="msg" style="background:#ede9fe;color:#5b21b6">🕓 Khách nợ — đã gửi anh Sơn thanh toán (${esc(r.sent)}). Thu được tiền thì bấm "Báo đã thu".</div>`;
   if(r.appt&&!r.done)$('d-state').innerHTML+=`<div class="msg ${apMs(r.appt)<Date.now()?'err':'okm'}">⏰ Khách hẹn ${esc(r.appt)}</div>`;
-  $('d-vtp').hidden=!!(r.so&&!r.vtp);if(r.so&&r.done)$('d-state').innerHTML+=`<div class="msg" style="background:#e0f2fe;color:#075985">📒 ${esc(r.so)} — đã đưa lên sổ tổng cho khách thanh toán, <b>không trả ViettelPay</b> mã này.</div>`;
+  $('d-vtp').hidden=!!((r.so||r.soWait)&&!r.vtp);if(r.soWait&&r.done)$('d-state').innerHTML+=`<div class="msg" style="background:#fef9c3;color:#854d0e">⏳ Mã này sẽ lên sổ tổng lúc <b>${esc(r.soWait)}</b>. Bấm nhầm thì bấm "Hủy đã thu" trước giờ đó.</div>`;if(r.so&&r.done)$('d-state').innerHTML+=`<div class="msg" style="background:#e0f2fe;color:#075985">📒 ${esc(r.so)} — đã đưa lên sổ tổng cho khách thanh toán, <b>không trả ViettelPay</b> mã này.</div>`;
   armUndo=0;msg('d-msg','');$('sh-item').hidden=false}
 $('d-name').oninput=()=>CUR&&drawReceipt(CUR,$('d-name').value.trim());
 $('list').onclick=e=>{const k=e.target.closest('[data-ck]');if(k){ckToggle(k.dataset.ck);return}const g=e.target.closest('.rt-go');if(g){RT=g.dataset.t;RTJ=null;RTV='list';ls.set('rtCur',RT);MODE='route';ls.set('mode',MODE);modeUI();window.scrollTo({top:0});return}const b=e.target.closest('.item');if(b)openItem(b.dataset.c)};

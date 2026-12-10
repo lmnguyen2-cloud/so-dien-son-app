@@ -118,8 +118,11 @@ r = call({ a: 'undo', pin: '2222', ky: '02/2027', code: 'PB11070000002' }); { co
   sh.getRange(1, 1, 3, 7).setValues([['HUNG 1.2.27', 'PB11070000900', 500000, '', '', 0.006, ''], ['KHA 1.2.27', 'PB11070000901', 300000, 'HT', 0.012, 0.005, '=C2*(E2-F2)'], ['', '', '=SUM(C1:C2)', '', '', '', '=SUM(G1:G2)']]);
   const dd2 = new Date(), LK = 'KHA ' + dd2.getDate() + '.' + (dd2.getMonth() + 1) + '.' + String(dd2.getFullYear()).slice(2), ky = '02/2027';
   call({ a: 'push', key: KEY, src: 'KHA', ky, rows: [['PB11070000601', 600000], ['PB11070000602', 260000], ['PB11070000603', 249000], ['PB11070000604', 1200000], ['PB11070000605', 300000]] });
-  let v = call({ a: 'done', pin: '2222', ky, code: 'PB11070000601' }); eq(/^Vào sổ KHA /.test(v.rows.find(x => x.code === 'PB11070000601').so), true, 'auto so');
+  let v = call({ a: 'done', pin: '2222', ky, code: 'PB11070000601' }); let w = v.rows.find(x => x.code === 'PB11070000601'); eq([w.so, /^\d\d:\d\d$/.test(w.soWait), sh.d.some(r => r[1] === 'PB11070000601')], ['', true, false], 'wait 10 min');
   call({ a: 'done', pin: '2222', ky, code: 'PB11070000602' }); call({ a: 'done', pin: '2222', ky, code: 'PB11070000603' }); call({ a: 'done', pin: '2222', ky, code: 'PB11070000604' });
+  call({ a: 'done', pin: '2222', ky, code: 'PB11070000605' }); v = call({ a: 'undo', pin: '2222', ky, code: 'PB11070000605' }); eq(v.rows.find(x => x.code === 'PB11070000605').soWait, '', 'undo in wait');
+  const realNow = Date.now; Date.now = () => realNow() + 11 * 60 * 1000; env.props.flushAt = '0'; v = call({ a: 'login', pin: '2222', ky }); Date.now = realNow;
+  eq(/^Vào sổ KHA /.test(v.rows.find(x => x.code === 'PB11070000601').so) || /^Vào sổ KHA /.test(call({ a: 'login', pin: '2222', ky }).rows.find(x => x.code === 'PB11070000601').so), true, 'auto so after 10 min');
   const t3 = dd2.getDate() <= 4;
   eq(sh.d.filter(r => r[1]).map(r => [r[0] === LK ? 'LK' : r[0], String(r[1]).slice(-3), r[2], r[5]]),
     [['HUNG 1.2.27', '900', 500000, 0.006], ['KHA 1.2.27', '901', 300000, 0.005], ['LK', '602', 260000, 0.005], ['LK', '601', 600000, 0.006], ['LK', '604', 1200000, t3 ? 0.01 : 0.006]], 'so rows sorted, <250k skipped');
