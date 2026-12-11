@@ -1,6 +1,6 @@
 const fs=require('fs');const env=require(require('path').join(__dirname,'mock'))();
 const src=fs.readFileSync(require('path').join(__dirname,'Code.gs'),'utf8');
-const f=new Function(...Object.keys(env).filter(k=>!['rows','props'].includes(k)),src+';return {adminSave,adminInfo,agentInfo,agentTake,agentDone,agentReturn,agentFinish,agentCheck,agentCheckView,doGet,adminRelease,expire_,cfg_,res_,saveRes_};');
+const f=new Function(...Object.keys(env).filter(k=>!['rows','props'].includes(k)),src+';return {adminSave,adminInfo,agentInfo,agentTake,agentDone,agentReturn,agentFinish,agentCheck,agentCheckView,agentCtvSave,doGet,adminRelease,expire_,cfg_,res_,saveRes_};');
 const S=f(...Object.keys(env).filter(k=>!['rows','props'].includes(k)).map(k=>env[k]));
 const KEY='doi-ma-quan-ly';
 console.log(S.adminSave(KEY,{sheet:'https://docs.google.com/spreadsheets/d/1fvuQYbjy_IAXPupJg8Ss6RTfRZZbIgGQY8js3q4kEJI/edit',hold:60,open:true,agents:[{name:'Phúc',d:'phuc',pin:'1234',rate:'2',limit:'5.000.000'},{name:'Đức Venus',d:'Đức Venus',pin:'5678',rate:'1,2'}]}).cfg.agents);
@@ -62,3 +62,26 @@ env.bang.push(['01/12/2026 08:00','DUCVENUS',2,2,''],['09/12/2026 08:00','DUCVEN
     const by={};am.forEach(a=>(by[B(a)]=by[B(a)]||new Set()).add(G(a)));const full=Object.keys(by).every(b=>by[b].size===have[b].size);
     console.log('mix k',k,T,am.map(a=>Math.round(a/1e3)+'k').join(' '),full?'đủ loại':'thiếu loại');if(am.length&&am.length!==k)ok=false;if(k>=5&&!full)ok=false;});
   console.log(ok?'MIX OK':'MIX FAIL');back(); }
+// CTV dưới đại lý: PHUC được tạo CTV; CTV chỉ thấy % của Phúc đặt; cột D = PHUC, cột K = CTV tên
+{ let ok=true;const ex=(f,re)=>{try{f();return false}catch(e){return re.test(e.message)}};
+  const c=S.cfg_();c.agents=c.agents.map(a=>a.pin==='1234'?Object.assign({},a,{sub:true,limit:0}):Object.assign({},a,{sub:false}));S.adminSave(KEY,c);
+  if(!ex(()=>S.agentCtvSave('5678',[{name:'X',pin:'1111'}]),/không được tạo CTV/))ok=false;
+  if(!ex(()=>S.agentCtvSave('1234',[{name:'Lan',pin:'5678'}]),/đã có người dùng/))ok=false;
+  if(!ex(()=>S.agentCtvSave('1234',[{name:'Lan',pin:'12'}]),/4–8 chữ số/))ok=false;
+  let p=S.agentCtvSave('1234',[{name:'Lan',pin:'7777',td:'0,8',vts:'1,5',max:'1tr'},{name:'Mai',pin:'8888',td:'1',vts:'2',on:true}]);
+  console.log('ctv saved',p.ctvs.map(t=>t.name+':'+t.pin+':'+t.td+'/'+t.vts+':'+t.max).join(' '));
+  let v=S.agentInfo('7777');console.log('ctv view',v.name,v.ctv,v.parent,v.td,v.vts,JSON.stringify(v.tiers),'max',v.max);
+  if(!v.ctv||v.td!==0.8||v.vts!==1.5||v.max!==1000000)ok=false;
+  v=S.agentTake('7777',{target:2000000,ty:'TD'});const got=v.mine.filter(x=>v.picked.includes(x.code));
+  const rows=env.rows.filter(r=>v.picked.includes(r[1]));console.log('ctv take',got.map(x=>x.code.slice(-5)+' '+x.amount+' p='+x.p).join(', '),'| D',[...new Set(rows.map(r=>r[3]))],'K',[...new Set(rows.map(r=>r[10]))],'I',[...new Set(rows.map(r=>r[8]))]);
+  if(!got.length||got.some(x=>x.p!==0.8||x.amount>1000000)||rows.some(r=>r[3]!=='PHUC'||r[10]!=='CTV Lan'))ok=false;
+  const pv=S.agentInfo('1234');console.log('parent mine has ctv?',pv.mine.some(x=>v.picked.includes(x.code)),'ctvOrders',pv.ctvOrders.map(x=>x.ctv+':'+x.s+':'+x.pc).join(','));
+  if(pv.mine.some(x=>v.picked.includes(x.code))||pv.ctvOrders.length!==got.length)ok=false;
+  const m=S.agentInfo('8888');if(m.mine.length)ok=false;
+  S.agentDone('7777',[got[0].code]);if(got.length>1){S.agentReturn('7777',[got[1].code]);const rr=env.rows.find(r=>r[1]===got[1].code);if(rr[3]||rr[10])ok=false;}
+  const pv2=S.agentInfo('1234');console.log('after done',pv2.ctvOrders.map(x=>x.code.slice(-5)+':'+x.s).join(','));
+  if(!pv2.ctvOrders.some(x=>x.code===got[0].code&&x.s==='done'))ok=false;
+  // chủ kho tắt CTV cho Phúc → PIN CTV không vào được
+  const c2=S.cfg_();c2.agents=c2.agents.map(a=>Object.assign({},a,{sub:false}));S.adminSave(KEY,c2);if(!ex(()=>S.agentInfo('7777'),/PIN/))ok=false;
+  if(!ex(()=>S.adminSave(KEY,Object.assign({},c2,{agents:c2.agents.concat([{name:'Z',d:'Z',pin:'7777'}])})),/trùng PIN một CTV/))ok=false;
+  console.log(ok?'CTV OK':'CTV FAIL'); }

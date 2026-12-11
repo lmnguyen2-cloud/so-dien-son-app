@@ -81,6 +81,18 @@ input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:
     <h2>Đã báo làm xong (3 ngày gần đây)</h2>
     <div class="tbl"><table id="d-tbl"></table></div>
   </div>
+  <div class="card" id="cv-card" hidden>
+    <h2>CTV của anh/chị</h2>
+    <p class="muted" style="margin:0">CTV vào kho bằng PIN riêng và chỉ thấy % anh/chị đặt ở đây. Đơn CTV lấy được ghi sổ dưới tên anh/chị (anh Sơn tính bank với anh/chị), anh/chị tự trả CTV. Đơn từ / Đơn đến = mức đơn CTV được lấy, không vượt mức của anh/chị. Giữ tối đa = tổng tiền CTV giữ cùng lúc (trống = không giới hạn).</p>
+    <div class="tbl"><table id="cv-tbl"></table></div>
+    <div class="btns"><button class="btn ghost" id="cv-add">+ Thêm CTV</button><button class="btn" id="cv-save">Lưu CTV</button></div>
+    <div id="cv-msg"></div>
+  </div>
+  <div class="card" id="co-card" hidden>
+    <h2>Đơn của CTV (3 ngày gần đây)</h2>
+    <div id="co-sum" style="display:grid;gap:8px"></div>
+    <div class="tbl"><table id="co-tbl"></table></div>
+  </div>
   <button class="link" id="logout">Đổi mã PIN / thoát</button>
 </div>
 
@@ -113,7 +125,7 @@ input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:
   </div>
   <button class="link" id="to-agent">Về trang đại lý</button>
 </div>
-<div class="appver">Kho Đơn · bản 1.0</div><button class="link" id="to-admin">Chủ kho: quản lý</button>
+<div class="appver">Kho Đơn · bản 1.1</div><button class="link" id="to-admin">Chủ kho: quản lý</button>
 </div>
 
 <script>
@@ -131,7 +143,7 @@ function copy(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.r
 /* ---------- Đại lý ---------- */
 let PIN=ls.get('pin'),V=null,K=0,TY='';
 function showAgent(v){V=v;$('v-login').hidden=true;$('v-agent').hidden=false;
-  $('a-name').textContent=v.name;$('a-rate').innerHTML=(v.td==null&&v.vts==null)?'—':(v.tiers&&v.tiers.length>1)?v.tiers.map(t=>`<div style="font-size:14px;white-space:nowrap">${t.from?'từ '+(t.from>=1e6?(t.from/1e6+'tr').replace('.',','):Math.round(t.from/1e3)+'k'):'dưới '+(v.tiers[1].from>=1e6?(v.tiers[1].from/1e6+'tr'):Math.round(v.tiers[1].from/1e3)+'k')}: TD ${t.td==null?'—':pct(t.td)} · VTS ${t.vts==null?'—':pct(t.vts)}</div>`).join(''):`TD ${v.td==null?'—':pct(v.td)}<br>VTS ${v.vts==null?'—':pct(v.vts)}`;$('a-limit').textContent=[v.limit?`Giữ tối đa ${dots(v.limit)}đ cùng lúc`:'',(v.min||v.max)?`Mức đơn của anh/chị: ${v.min?dots(v.min):'0'} – ${v.max?dots(v.max):'không giới hạn'}`:'',v.mix?`Lấy trộn: mỗi lượt có đủ loại ${v.mixTxt}`:''].filter(Boolean).join(' · ');
+  $('a-name').textContent=v.name+(v.ctv?` · CTV của ${v.parent}`:'');$('a-rate').innerHTML=(v.td==null&&v.vts==null)?'—':(v.tiers&&v.tiers.length>1)?v.tiers.map(t=>`<div style="font-size:14px;white-space:nowrap">${t.from?'từ '+(t.from>=1e6?(t.from/1e6+'tr').replace('.',','):Math.round(t.from/1e3)+'k'):'dưới '+(v.tiers[1].from>=1e6?(v.tiers[1].from/1e6+'tr'):Math.round(v.tiers[1].from/1e3)+'k')}: TD ${t.td==null?'—':pct(t.td)} · VTS ${t.vts==null?'—':pct(t.vts)}</div>`).join(''):`TD ${v.td==null?'—':pct(v.td)}<br>VTS ${v.vts==null?'—':pct(v.vts)}`;$('a-limit').textContent=[v.limit?`Giữ tối đa ${dots(v.limit)}đ cùng lúc`:'',(v.min||v.max)?`Mức đơn của anh/chị: ${v.min?dots(v.min):'0'} – ${v.max?dots(v.max):'không giới hạn'}`:'',v.mix?`Lấy trộn: mỗi lượt có đủ loại ${v.mixTxt}`:''].filter(Boolean).join(' · ');
 
   $('a-stock').innerHTML=v.open?`Kho còn <b>${v.stock.n}</b> đơn · <b>${dots(v.stock.sum)}</b>`:'<span class="pill b">Kho đang tạm đóng</span>';
   $('a-bands').innerHTML=v.stock.bands.map(b=>`<button data-b="${esc(b.t)}" disabled>${esc(b.t)} · ${b.n} đơn</button>`).join('');
@@ -147,8 +159,23 @@ function showAgent(v){V=v;$('v-login').hidden=true;$('v-agent').hidden=false;
   const ck=v.chk||{};$('m-chkst').innerHTML=ck.pend?'⏳ Đang chờ trạm check cước…':ck.on?'🟢 Trạm check cước đang mở — tích đơn rồi bấm "Check cước" (không tích = check tất cả).':`⚪ Trạm check cước đang tắt${ck.seen?' (mở lần cuối '+new Date(ck.seen).toLocaleString('vi-VN')+')':''} — anh Sơn mở vào buổi sáng. Vẫn bấm check được, trạm mở sẽ tự chạy.`;
   $('d-card').hidden=!done.length;$('d-tbl').innerHTML='<tr><th>Mã</th><th style="text-align:right">Số tiền</th><th>Cước</th></tr>'+done.map(x=>`<tr><td>${x.code}</td><td class="n">${dots(x.amount)}</td><td>${cuoc(x.code)}</td></tr>`).join('');
   clearTimeout(window._cp);if(ck.pend)window._cp=setTimeout(async()=>{try{const c2=await call('agentCheckView',PIN);if(c2.pend){V.chk=c2;showAgent(V)}else showAgent(await call('agentInfo',PIN))}catch(e){showAgent(V)}},5000);
+  showCtv(v);
   $('t-chips').innerHTML=[1,2,3,5,10,15,20].map(m=>`<button data-v="${m*1e6}" aria-pressed="${num($('t-target').value)===m*1e6}">${m}Tr</button>`).join('');
 }
+/* ---------- CTV (đại lý được chủ kho cho tạo CTV) ---------- */
+let CVD=false;const pc2=n=>n==null?'':String(n).replace('.',',');
+function rowC(t){return `<tr><td><input data-f="name" value="${esc(t.name||'')}" placeholder="Tên CTV" style="min-width:110px"></td><td><input data-f="pin" value="${esc(t.pin||'')}" inputmode="numeric" style="width:80px"></td><td><input data-f="td" value="${pc2(t.td)}" inputmode="decimal" placeholder="1" style="width:60px"></td><td><input data-f="vts" value="${pc2(t.vts)}" inputmode="decimal" placeholder="2" style="width:60px"></td><td><input data-f="min" value="${t.min?dots(t.min):''}" placeholder="200k" style="width:90px"></td><td><input data-f="max" value="${t.max?dots(t.max):''}" placeholder="700k" style="width:90px"></td><td><input type="checkbox" data-f="mix" ${t.mix?'checked':''} style="width:auto"></td><td><input data-f="limit" value="${t.limit?dots(t.limit):''}" style="width:110px"></td><td><input type="checkbox" data-f="on" ${t.on!==false?'checked':''} style="width:auto"></td></tr>`}
+const CVH='<tr><th>Tên CTV</th><th>PIN</th><th>TD %</th><th>VTS %</th><th>Đơn từ</th><th>Đơn đến</th><th>Lấy trộn</th><th>Giữ tối đa (đ)</th><th>Bật</th></tr>';
+function showCtv(v){$('cv-card').hidden=$('co-card').hidden=!v.sub;if(!v.sub)return;
+  if(!CVD)$('cv-tbl').innerHTML=CVH+((v.ctvs&&v.ctvs.length)?v.ctvs:[{}]).map(rowC).join('');
+  const L=v.ctvOrders||[],by={};L.forEach(x=>{(by[x.ctv]=by[x.ctv]||[]).push(x)});
+  $('co-sum').innerHTML=Object.keys(by).length?Object.keys(by).map(k=>{const d=by[k].filter(x=>x.s==='done'),h=by[k].filter(x=>x.s==='hold'),sum=d.reduce((t,x)=>t+x.amount,0),fee=d.reduce((t,x)=>t+x.amount*(x.pc==null?0:x.pc)/100,0),unk=d.filter(x=>x.pc==null).length;
+    return `<div class="stat"><small><b>${esc(k)}</b> · đang giữ ${h.length} đơn · đã xong ${d.length} đơn${unk?` · ${unk} đơn chưa rõ loại (chưa tính phí)`:''}</small><b>Xong ${dots(sum)} · phí CTV ${dots(fee)} · chuyển CTV ${dots(sum-fee)}</b></div>`}).join(''):'<div class="muted">CTV chưa lấy đơn nào.</div>';
+  $('co-tbl').innerHTML=L.length?'<tr><th>CTV</th><th>Mã</th><th style="text-align:right">Số tiền</th><th>Loại · % CTV</th><th>Trạng thái</th></tr>'+L.map(x=>`<tr><td>${esc(x.ctv)}</td><td>${x.code}</td><td class="n">${dots(x.amount)}</td><td>${esc(x.ty||'chưa rõ')}${x.pc!=null?' '+pct(x.pc):''}</td><td>${x.s==='done'?'<span class="pill ok">đã xong</span>':'<span class="pill w">đang giữ</span>'}</td></tr>`).join(''):''}
+$('cv-tbl').addEventListener('input',()=>CVD=true);$('cv-tbl').addEventListener('change',()=>CVD=true);
+$('cv-add').onclick=()=>{CVD=true;$('cv-tbl').insertAdjacentHTML('beforeend',rowC({}))};
+$('cv-save').onclick=async()=>{const list=[...$('cv-tbl').querySelectorAll('tr')].slice(1).map(tr=>{const o={};tr.querySelectorAll('[data-f]').forEach(i=>o[i.dataset.f]=i.type==='checkbox'?i.checked:i.value);return o});
+  msg('cv-msg','Đang lưu…','okm');try{const v=await call('agentCtvSave',PIN,list);CVD=false;showAgent(v);msg('cv-msg','Đã lưu. Gửi PIN cho từng CTV để vào kho.','okm')}catch(e){msg('cv-msg',e.message)}};
 async function login(p){msg('login-msg','Đang vào…','okm');try{const v=await call('agentInfo',p);PIN=p;ls.set('pin',p);msg('login-msg','');showAgent(v)}catch(e){msg('login-msg',e.message);ls.set('pin',null)}}
 $('go-login').onclick=()=>login($('pin').value.trim());
 $('pin').onkeydown=e=>{if(e.key==='Enter')login($('pin').value.trim())};
@@ -180,12 +207,12 @@ setInterval(()=>{if(V&&!$('v-agent').hidden)showAgent(V)},60000);
 
 /* ---------- Quản lý ---------- */
 let KEY=null,AD=null;
-function rowA(a){return `<tr><td><input data-f="name" value="${esc(a.name||'')}" placeholder="Phúc"></td><td><input data-f="d" value="${esc(a.d||'')}" placeholder="PHUC"></td><td><input data-f="pin" value="${esc(a.pin||'')}" inputmode="numeric"></td><td><input data-f="rate" value="${esc(a.rate!=null?String(a.rate).replace('.',','):'')}" inputmode="decimal" style="width:70px"></td><td><input data-f="limit" value="${a.limit?dots(a.limit):''}" inputmode="numeric" style="width:110px"></td><td><input data-f="min" value="${a.min?dots(a.min):''}" placeholder="200k" style="width:90px"></td><td><input data-f="max" value="${a.max?dots(a.max):''}" placeholder="700k" style="width:90px"></td><td><input type="checkbox" data-f="mix" ${a.mix?'checked':''} style="width:auto" title="Lấy trộn: mỗi mức % phải có đủ loại 2xx·3xx / 4xx·5xx·6xx"></td><td><input type="checkbox" data-f="on" ${a.on!==false?'checked':''} style="width:auto"></td></tr>`}
+function rowA(a){return `<tr><td><input data-f="name" value="${esc(a.name||'')}" placeholder="Phúc"></td><td><input data-f="d" value="${esc(a.d||'')}" placeholder="PHUC"></td><td><input data-f="pin" value="${esc(a.pin||'')}" inputmode="numeric"></td><td><input data-f="rate" value="${esc(a.rate!=null?String(a.rate).replace('.',','):'')}" inputmode="decimal" style="width:70px"></td><td><input data-f="limit" value="${a.limit?dots(a.limit):''}" inputmode="numeric" style="width:110px"></td><td><input data-f="min" value="${a.min?dots(a.min):''}" placeholder="200k" style="width:90px"></td><td><input data-f="max" value="${a.max?dots(a.max):''}" placeholder="700k" style="width:90px"></td><td><input type="checkbox" data-f="mix" ${a.mix?'checked':''} style="width:auto" title="Lấy trộn: mỗi mức % phải có đủ loại 2xx·3xx / 4xx·5xx·6xx"></td><td><input type="checkbox" data-f="sub" ${a.sub?'checked':''} style="width:auto" title="Cho đại lý này tự tạo CTV và đặt % cho CTV"></td><td><input type="checkbox" data-f="on" ${a.on!==false?'checked':''} style="width:auto"></td></tr>`}
 function showAdmin(d){AD=d;$('ad-login').hidden=true;$('ad-main').hidden=false;const c=d.cfg;
   $('c-sheet').value=c.sheet||'';$('c-hold').value=c.hold||60;$('c-open').value=c.open!==false?'1':'0';
   $('c-info').textContent=c.sheet?`Sổ: ${d.sheetName}${d.stock?` · kho còn ${d.stock.n} đơn · ${dots(d.stock.sum)}`:''}`:'Chưa có link sổ tháng.';
-  $('c-agents').innerHTML='<tr><th>Tên hiển thị</th><th>Tên ghi sổ (cột D)</th><th>PIN</th><th>%</th><th>Giới hạn (đ)</th><th>Đơn từ</th><th>Đơn đến</th><th>Lấy trộn</th><th>Bật</th></tr>'+(c.agents.length?c.agents:[{}]).map(rowA).join('');
-  $('r-tbl').innerHTML='<tr><th></th><th>Mã</th><th>Đại lý</th><th style="text-align:right">Số tiền</th><th>Trạng thái</th><th>Lúc</th></tr>'+(d.res.length?d.res.map(x=>`<tr><td><input type="checkbox" data-c="${x.code}" style="width:auto"></td><td>${x.code}</td><td>${esc(x.a)}</td><td class="n">${dots(x.amount)}</td><td>${x.s==='done'?'<span class="pill ok">đã xong</span>':'<span class="pill w">đang giữ</span>'}</td><td>${new Date(x.t).toLocaleString('vi-VN')}</td></tr>`).join(''):'<tr><td colspan="6" class="muted">Chưa có đơn nào được lấy.</td></tr>')}
+  $('c-agents').innerHTML='<tr><th>Tên hiển thị</th><th>Tên ghi sổ (cột D)</th><th>PIN</th><th>%</th><th>Giới hạn (đ)</th><th>Đơn từ</th><th>Đơn đến</th><th>Lấy trộn</th><th>Cho tạo CTV</th><th>Bật</th></tr>'+(c.agents.length?c.agents:[{}]).map(rowA).join('');
+  $('r-tbl').innerHTML='<tr><th></th><th>Mã</th><th>Đại lý</th><th style="text-align:right">Số tiền</th><th>Trạng thái</th><th>Lúc</th></tr>'+(d.res.length?d.res.map(x=>`<tr><td><input type="checkbox" data-c="${x.code}" style="width:auto"></td><td>${x.code}</td><td>${esc(x.a)}${x.cn?' › CTV '+esc(x.cn):''}</td><td class="n">${dots(x.amount)}</td><td>${x.s==='done'?'<span class="pill ok">đã xong</span>':'<span class="pill w">đang giữ</span>'}</td><td>${new Date(x.t).toLocaleString('vi-VN')}</td></tr>`).join(''):'<tr><td colspan="6" class="muted">Chưa có đơn nào được lấy.</td></tr>')}
 async function adLogin(){KEY=$('ad-key').value;msg('ad-msg','Đang vào…','okm');try{showAdmin(await call('adminInfo',KEY));msg('ad-msg','')}catch(e){msg('ad-msg',e.message)}}
 $('ad-go').onclick=adLogin;
 $('c-add').onclick=()=>$('c-agents').insertAdjacentHTML('beforeend',rowA({}));

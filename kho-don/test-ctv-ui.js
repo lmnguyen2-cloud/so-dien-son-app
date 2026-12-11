@@ -1,0 +1,21 @@
+// Test giao diện CTV (app Kho Đơn): đại lý tạo CTV, CTV đăng nhập thấy % riêng, đại lý thấy đơn CTV
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+const env=require('./mock')();const src=fs.readFileSync(path.join(__dirname,'Code.gs'),'utf8');
+const ks=Object.keys(env).filter(k=>!['rows','props'].includes(k));
+const S=new Function(...ks,src+';return {doGet,adminSave};')(...ks.map(k=>env[k]));
+S.adminSave('doi-ma-quan-ly',{sheet:'https://docs.google.com/spreadsheets/d/1fvuQYbjy_IAXPupJg8Ss6RTfRZZbIgGQY8js3q4kEJI/edit',hold:60,open:true,agents:[{name:'Võ Nguyệt',d:'phuc',pin:'1234',sub:true}]});
+(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:390,height:900}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
+await p.exposeFunction('__srv',url=>S.doGet({parameter:{q:decodeURIComponent(url.split('?q=')[1])}}).t);
+await p.addInitScript(()=>{window.Native={copy:()=>{},http:(id,url)=>window.__srv(url).then(t=>window.__httpDone(id,'200',t))}});
+const F='file://'+path.join(__dirname,'..','kho','src','main','assets','index.html');
+await p.goto(F);await p.fill('#pin','1234');await p.click('#go-login');await p.waitForTimeout(400);
+console.log('cv card visible',await p.isVisible('#cv-card'));
+await p.fill('#cv-tbl tr:nth-child(2) [data-f=name]','Lan');await p.fill('#cv-tbl tr:nth-child(2) [data-f=pin]','7777');await p.fill('#cv-tbl tr:nth-child(2) [data-f=td]','0,8');await p.fill('#cv-tbl tr:nth-child(2) [data-f=vts]','1,5');
+await p.click('#cv-save');await p.waitForTimeout(400);console.log('save:',await p.$eval('#cv-msg',e=>e.innerText));
+await p.click('#logout');await p.fill('#pin','7777');await p.click('#go-login');await p.waitForTimeout(400);
+console.log('ctv:',await p.$eval('#a-name',e=>e.innerText),'|',await p.$eval('#a-rate',e=>e.innerText.replace(/\n/g,' ')),'| cv card',await p.isVisible('#cv-card'));
+await p.fill('#t-target','1500000');await p.click('#t-ty button[data-t="VTS"]');await p.click('#t-go');await p.waitForTimeout(400);await p.click('#m-done');await p.click('#m-done');await p.waitForTimeout(300);
+await p.click('#logout');await p.fill('#pin','1234');await p.click('#go-login');await p.waitForTimeout(400);
+console.log('parent sees:',await p.$eval('#co-sum',e=>e.innerText.replace(/\n/g,' ')));
+await p.screenshot({path:'/tmp/claude-0/-home-claude/992f125e-aea2-5b81-9770-06b404fba358/scratchpad/ctv.png',fullPage:true});
+console.log('errs',errs);await b.close()})();
