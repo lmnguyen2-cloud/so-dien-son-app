@@ -12,8 +12,8 @@ function saveCfg_(c) { P.setProperty('cfg', JSON.stringify(c)); }
 function res_() { return JSON.parse(P.getProperty('res') || '{}'); }
 function saveRes_(r) { P.setProperty('res', JSON.stringify(r)); }
 
-const APP_FNS = ['agentInfo', 'agentTake', 'agentDone', 'agentReturn', 'agentFinish', 'agentCheck', 'agentCheckView', 'agentCtvSave', 'agentOwnSave'];
-const appFn_ = n => ({ agentInfo, agentTake, agentDone, agentReturn, agentFinish, agentCheck, agentCheckView, agentCtvSave, agentOwnSave })[n];
+const APP_FNS = ['agentInfo', 'agentTake', 'agentDone', 'agentReturn', 'agentFinish', 'agentCheck', 'agentCheckView', 'agentStationPull', 'agentStationPush', 'agentCtvSave', 'agentOwnSave'];
+const appFn_ = n => ({ agentInfo, agentTake, agentDone, agentReturn, agentFinish, agentCheck, agentCheckView, agentStationPull, agentStationPush, agentCtvSave, agentOwnSave })[n];
 function doGet(e) {
   if (e && e.parameter && e.parameter.q) { let out;   // API JSON cho app Sổ (trạm check) — cần mã quản lý
     try { const b = JSON.parse(e.parameter.q);
@@ -259,7 +259,7 @@ function chk_() { return JSON.parse(P.getProperty('chk') || '{"q":[],"seen":0}')
 function saveChk_(c) { const now = Date.now(); c.q = c.q.filter(x => now - x.t < 6 * 3600e3).slice(-80); P.setProperty('chk', JSON.stringify(c)); }
 function chkView_(a) { const c = chk_(), res = {}; let pend = false;
   c.q.filter(x => x.a === a.uid).sort((x, y) => x.t - y.t).forEach(x => { if (x.st !== 'done') { pend = true; x.codes.forEach(k => res[k] = { wait: 1 }); } else Object.keys(x.rows || {}).forEach(k => res[k] = Object.assign({ t: x.dt }, x.rows[k])); });
-  return { on: Date.now() - (c.seen || 0) < 90000, seen: c.seen || 0, pend: pend, res: res }; }
+  return { on: Date.now() - (c.seen || 0) < 90000 || Date.now() - ((c.sa || {})[a.uid] || 0) < 90000, own: Date.now() - ((c.sa || {})[a.uid] || 0) < 90000, seen: c.seen || 0, pend: pend, res: res }; }
 function agentCheck(pin, codes) {
   const a = agentByPin_(pin), lock = LockService.getScriptLock(); lock.waitLock(30000);
   try { const r = res_(), want = (codes || []).map(c => String(c).trim().toUpperCase()).filter(c => r[c] && owner_(r[c]) === a.uid).slice(0, 60);
@@ -270,11 +270,29 @@ function agentCheck(pin, codes) {
   } finally { lock.releaseLock(); }
 }
 function agentCheckView(pin) { return chkView_(agentByPin_(pin)); }
+// Trạm của chính đại lý/CTV trên web: bookmarklet chạy trong trang otpsms (đã tự đăng nhập), kéo yêu cầu của riêng mình về check rồi gửi kết quả
+function chkDone_(c, x, rows, now) { const o = {}; (rows || []).forEach(r => { const q = Array.isArray(r) ? { code: r[0], rem: r[1], st: r[2] } : r, k = String(q.code || '').trim().toUpperCase();
+    if (x.codes.indexOf(k) >= 0) o[k] = { rem: q.rem == null ? null : +q.rem, st: String(q.st || '').slice(0, 60) }; });
+  x.rows = o; x.st = 'done'; x.dt = now; return Object.keys(o).length; }
+function agentStationPull(pin) {
+  const a = agentByPin_(pin), lock = LockService.getScriptLock(); if (!lock.tryLock(10000)) return { busy: true };
+  try { const c = chk_(), now = Date.now(); c.sa = c.sa || {}; c.sa[a.uid] = now;
+    const x = c.q.find(y => y.a === a.uid && (y.st === 'wait' || (y.st === 'run' && now - y.rt > 5 * 60000)));
+    if (x) { x.st = 'run'; x.rt = now; } saveChk_(c);
+    return x ? { id: x.id, codes: x.codes, name: a.name || a.d } : { name: a.name || a.d };
+  } finally { lock.releaseLock(); }
+}
+function agentStationPush(pin, id, rows) {
+  const a = agentByPin_(pin), lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try { const c = chk_(), now = Date.now(), x = c.q.find(y => y.id === id && y.a === a.uid); if (!x) return { gone: true };
+    c.sa = c.sa || {}; c.sa[a.uid] = now; const n = chkDone_(c, x, rows, now); saveChk_(c); return { n };
+  } finally { lock.releaseLock(); }
+}
 function api_(b) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) { if (b.a === 'chkPull') return { reqs: [], busy: true }; throw new Error('Kho đang bận, thử lại'); }
   try { const c = chk_(), now = Date.now();
-    if (b.a === 'chkPull') { c.seen = now; const reqs = c.q.filter(x => x.st === 'wait' || (x.st === 'run' && now - x.rt > 5 * 60000));
+    if (b.a === 'chkPull') { c.seen = now; const reqs = c.q.filter(x => (x.st === 'wait' || (x.st === 'run' && now - x.rt > 5 * 60000)) && !(now - ((c.sa || {})[x.a] || 0) < 90000));
       reqs.forEach(x => { x.st = 'run'; x.rt = now; }); saveChk_(c); return { reqs: reqs.map(x => ({ id: x.id, a: x.a, codes: x.codes })) }; }
     if (b.a === 'chkPush') { const x = c.q.find(y => y.id === b.id); if (!x) return { gone: true };
       const rows = {}; (b.rows || []).forEach(o => { const k = String(o.code || '').trim().toUpperCase(); if (x.codes.indexOf(k) >= 0) rows[k] = { rem: o.rem == null ? null : +o.rem, st: String(o.st || '').slice(0, 60) }; });

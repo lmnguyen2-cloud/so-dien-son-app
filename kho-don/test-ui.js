@@ -16,4 +16,5 @@ await p.click('#m-tbl input[type=checkbox]');await p.click('#m-fin');await p.cli
 await p.screenshot({path:'agent.png',fullPage:true});
 await p.click('#to-admin');await p.fill('#ad-key','doi-ma-quan-ly');await p.click('#ad-go');await p.waitForTimeout(200);
 await p.screenshot({path:'admin.png',fullPage:true});
+console.log('stn card',await p.evaluate(()=>({show:!document.getElementById('st-card').hidden,href:document.getElementById('st-a').href.slice(0,40),pin:decodeURIComponent(document.getElementById('st-a').href).includes('1234'),url:decodeURIComponent(document.getElementById('st-a').href).includes('script.google.com')})));
 console.log('errs',errs,await p.evaluate(()=>document.body.scrollWidth));await b.close()})();

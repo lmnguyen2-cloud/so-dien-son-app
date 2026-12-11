@@ -1,6 +1,6 @@
 const fs=require('fs');const env=require(require('path').join(__dirname,'mock'))();
 const src=fs.readFileSync(require('path').join(__dirname,'Code.gs'),'utf8');
-const f=new Function(...Object.keys(env).filter(k=>!['rows','props'].includes(k)),src+';return {adminSave,adminInfo,agentInfo,agentTake,agentDone,agentReturn,agentFinish,agentCheck,agentCheckView,agentCtvSave,agentOwnSave,doGet,adminRelease,expire_,cfg_,res_,saveRes_};');
+const f=new Function(...Object.keys(env).filter(k=>!['rows','props'].includes(k)),src+';return {adminSave,adminInfo,agentInfo,agentTake,agentDone,agentReturn,agentFinish,agentCheck,agentCheckView,agentStationPull,agentStationPush,agentCtvSave,agentOwnSave,doGet,adminRelease,expire_,cfg_,res_,saveRes_};');
 const S=f(...Object.keys(env).filter(k=>!['rows','props'].includes(k)).map(k=>env[k]));
 const KEY='doi-ma-quan-ly';
 console.log(S.adminSave(KEY,{sheet:'https://docs.google.com/spreadsheets/d/1fvuQYbjy_IAXPupJg8Ss6RTfRZZbIgGQY8js3q4kEJI/edit',hold:60,open:true,agents:[{name:'Phúc',d:'phuc',pin:'1234',rate:'2',limit:'5.000.000'},{name:'Đức Venus',d:'Đức Venus',pin:'5678',rate:'1,2'}]}).cfg.agents);
@@ -42,6 +42,23 @@ env.bang.push(['01/12/2026 08:00','DUCVENUS',2,2,''],['09/12/2026 08:00','DUCVEN
   try{S.agentCheck('5678',keep);console.log('dup FAIL')}catch(e){console.log('dup ok:',e.message)}
   q({a:'chkPush',key:KEY,id:p1.reqs[0].id,rows:[{code:keep[0],rem:0,st:'Đã thanh toán'},{code:keep[1],rem:123000,st:'Chưa thanh toán'},{code:'PB11079999999',rem:0}]});
   cv=S.agentCheckView('5678');console.log('result',JSON.stringify(cv.res),cv.on,cv.pend, cv.res[keep[0]].rem===0&&cv.res[keep[1]].rem===123000&&cv.on&&!cv.pend?'CHK OK':'CHK FAIL'); }
+// trạm riêng của đại lý trên web (bookmarklet otpsms)
+{ const q=x=>JSON.parse(S.doGet({parameter:{q:JSON.stringify(x)}}).t);
+  const held=S.agentInfo('5678').mine.filter(x=>x.s==='hold').map(x=>x.code);let ok=true;
+  const mk=()=>{if(held.length<2)S.agentTake('5678',{target:3000000,k:0});return S.agentInfo('5678').mine.filter(x=>x.s==='hold').map(x=>x.code)};
+  const hs=mk(); ok=ok&&hs.length>0; const two=hs.slice(0,2);
+  S.agentCheck('5678',two);
+  const bad=(()=>{try{S.agentStationPull('0000');return false}catch(e){return true}})();
+  const sv=S.agentStationPull('5678'); const p0=q({a:'chkPull',key:KEY}); ok=ok&&bad&&sv.id&&sv.codes.length===two.length&&p0.reqs.length===0;
+  console.log('station pull',bad,p0.reqs.length,JSON.stringify(sv));
+  const again=S.agentStationPull('5678');ok=ok&&!again.id;
+  const wrong=S.agentStationPush('1234',sv.id,[[two[0],0,'x']]);console.log('push wrong pin → gone?',JSON.stringify(wrong));ok=ok&&wrong.gone===true;
+  const pu=S.agentStationPush('5678',sv.id,[[two[0],0,'Đã thanh toán'],{code:two[1],rem:77000,st:'Chưa thanh toán'},['PB11079999999',0,'x']]);
+  const cv=S.agentCheckView('5678');console.log('station result',JSON.stringify(cv.res[two[0]]),JSON.stringify(cv.res[two[1]]),cv.own,cv.on,cv.pend,pu.n);
+  ok=ok&&pu.n===2&&cv.res[two[0]].rem===0&&cv.res[two[1]].rem===77000&&cv.own&&cv.on&&!cv.pend;
+  // trạm của anh không cướp yêu cầu khi trạm riêng đang mở
+  S.agentCheck('5678',two);const p1=q({a:'chkPull',key:KEY});ok=ok&&p1.reqs.length===0;const sv2=S.agentStationPull('5678');ok=ok&&!!sv2.id;S.agentStationPush('5678',sv2.id,[]);
+  console.log('own-station',ok?'STN OK':'STN FAIL'); }
 // lấy trộn: DUCVENUS 200k–700k, dưới 400k 1% · từ 400k 1,2%; mỗi mức có đơn thì phải đủ loại trăm nghìn
 { env.bang.push(['10/12/2026 09:00','DUCVENUS',1,1,0],['10/12/2026 09:00','DUCVENUS',1.2,1.2,400000]);
   const c=S.cfg_();c.agents=c.agents.map(a=>a.pin==='5678'?Object.assign({},a,{min:'200k',max:'700k',mix:true}):a);S.adminSave(KEY,c);
