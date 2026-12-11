@@ -41,6 +41,19 @@ function rates_() { const s = book_().getSheetByName('Bang %'), o = {}; if (!s |
   v.forEach(r => { const k = norm_(r[1]); if (!k || tk(r[0]) !== last[k]) return; const t = { from: +r[4] || 0, td: num(r[2]), vts: num(r[3]) };
     const x = o[k] = o[k] || { tiers: [] }; x.tiers = x.tiers.filter(y => y.from !== t.from).concat([t]).sort((a, b) => a.from - b.from); });
   Object.keys(o).forEach(k => { const b = o[k].tiers[0]; o[k].td = b.td; o[k].vts = b.vts; }); return o; }
+// % theo NGÀY LÔ (tab "% theo ngay" của sổ): hàng = khách, cột = ngày d/m của lô (vd 4/12). Ô: "1,3%" · "1,2/1,3" (TD/VTS) · "1,2; 400k 1,3; 700k 1,4/2" (theo mệnh giá). Ô trống = dùng Bang %.
+function parseDayCell_(x) { const t = String(x == null ? '' : x).trim(); if (!t) return null;
+  const pc = z => { const n = parseFloat(String(z).replace('%', '').replace(',', '.')); return isNaN(n) ? null : n; };
+  const isAmt = z => /^\d+(?:[.,]\d+)?(?:k|tr|triệu|trieu|m)$/i.test(z) || /^\d{4,}(?:\.\d{3})*$/.test(z), tiers = [];
+  t.split(/[;|]/).forEach(part => { part = part.trim(); if (!part) return; let from = 0, rate = part; const m = part.match(/^(\S+)\s+(.+)$/); if (m && isAmt(m[1])) { from = amt_(m[1]); rate = m[2]; }
+    const ab = rate.split('/'), td = pc(ab[0]), vts = ab.length > 1 ? pc(ab[1]) : td; if (td == null && vts == null) return; tiers.push({ from: from, td: td, vts: vts }); });
+  if (!tiers.length) return null; tiers.sort((a, b) => a.from - b.from); return { tiers: tiers, td: tiers[0].td, vts: tiers[0].vts }; }
+function dayRates_() { const s = book_().getSheetByName('% theo ngay'), o = {}; if (!s || s.getLastRow() < 2) return o;
+  const v = s.getDataRange().getDisplayValues(), cols = {};
+  (v[0] || []).forEach((h, j) => { const m = String(h).match(/^\s*(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*$/); if (m && j > 0) cols[j] = (+m[1]) + '/' + (+m[2]); });
+  for (let i = 1; i < v.length; i++) { const k = norm_(v[i][0]); if (!k) continue; Object.keys(cols).forEach(j => { const t = parseDayCell_(v[i][j]); if (t) (o[k] = o[k] || {})[cols[j]] = t; }); }
+  return o; }
+const dayKey_ = lot => { const m = String(lot || '').match(/(\d{1,2})\.(\d{1,2})\.\d{2,4}/); return m ? (+m[1]) + '/' + (+m[2]) : ''; };
 // % theo loại + mệnh giá đơn: lấy bậc có "từ" lớn nhất ≤ số tiền
 function rateAt_(rt, ty, amount) { if (!rt || !ty) return null; let p = null; (rt.tiers || []).forEach(t => { if (amount >= t.from && t[ty.toLowerCase()] != null) p = t[ty.toLowerCase()]; }); return p; }
 const pctTxt_ = n => String(Math.round(n * 100) / 100).replace('.', ',');
@@ -56,7 +69,7 @@ function amt_(x) { const t = String(x == null ? '' : x).trim().toLowerCase().rep
 const inBand_ = (a, x) => (!a.min || x >= a.min) && (!a.max || x <= a.max);
 // ---- lấy trộn (bật từng đại lý ở Chủ kho): mức = khoảng giữa các mốc % trong Bang % (vd dưới 400k · từ 400k);
 // mỗi mức có đơn trong lượt lấy thì phải có đủ các loại trăm nghìn của mức đó còn trong kho (2xx·3xx | 4xx·5xx·6xx). Tiền ít thì gom đủ loại nhất có thể.
-const cuts_ = rt => ((rt && rt.tiers) || []).map(t => +t.from).filter(x => x > 0).sort((x, y) => x - y);
+const cuts_ = (rt, dr) => { const set = {}; ((rt && rt.tiers) || []).forEach(t => { if (+t.from > 0) set[+t.from] = 1; }); Object.keys(dr || {}).forEach(k => (dr[k].tiers || []).forEach(t => { if (+t.from > 0) set[+t.from] = 1; })); return Object.keys(set).map(Number).sort((x, y) => x - y); };
 const brk_ = (cuts, x) => cuts.filter(c => x >= c).length, grp_ = x => Math.floor(x / 100000);
 function mixText_(a, rt) { const cuts = cuts_(rt), out = [];
   for (let b = 0; b <= cuts.length; b++) { const lo = Math.max(b ? cuts[b - 1] : 0, a.min || 0), hi = b < cuts.length ? cuts[b] : (a.max ? a.max : 0);
@@ -140,7 +153,7 @@ const sum_ = x => x.reduce((t, o) => t + o.amount, 0);
 function ctvAll_() { return JSON.parse(P.getProperty('ctv') || '{}'); }
 const owner_ = x => x.u || x.a;   // ai đang giữ đơn: đại lý = D, CTV = D>TÊN
 function ctvAgent_(p, t) { const lo = Math.max(p.min || 0, t.min || 0), hi = p.max && t.max ? Math.min(p.max, t.max) : (p.max || t.max || 0);
-  return { name: t.name, d: p.d, uid: p.d + '>' + t.k, ctv: t.name, parent: p.name || p.d, min: lo, max: hi, mix: !!(p.mix || t.mix), limit: +t.limit || 0, hold: +t.hold || 0, own: { td: t.td, vts: t.vts }, on: true }; }
+  return { name: t.name, d: p.d, uid: p.d + '>' + t.k, ctv: t.name, parent: p.name || p.d, min: lo, max: hi, mix: !!(p.mix || t.mix), limit: +t.limit || 0, hold: +t.hold || 0, cap: +p.hold || 0, own: { td: t.td, vts: t.vts }, on: true }; }
 function agentByPin_(pin) {
   pin = String(pin).trim(); const c = cfg_(), a = c.agents.find(x => String(x.pin) === pin && x.on !== false);
   if (a) return Object.assign({}, a, { uid: a.d });
@@ -187,13 +200,15 @@ function pickSet_(items, target, k) {
 
 // ---------- API cho đại lý ----------
 function mine_(r, a) { return Object.keys(r).filter(c => owner_(r[c]) === a.uid).map(c => Object.assign({ code: c }, r[c], a.ctv ? { p: r[c].pc } : {})).sort((x, y) => x.amount - y.amount); }
+// danh sách % theo ngày lô của đại lý (hiện trên trang đại lý), mới nhất trước
+function dayList_(a) { try { if (a.ctv) return []; const dr = dayRates_()[a.d] || {}; return Object.keys(dr).sort((x, y) => { const p = z => z.split('/').map(Number); const A = p(x), B = p(y); return (B[1] * 100 + B[0]) - (A[1] * 100 + A[0]); }).slice(0, 8).map(k => ({ d: k, tiers: dr[k].tiers })); } catch (e) { return []; } }
 function view_(a, s, v, r) {
   const c = cfg_(), so = stockO_(v).filter(o => inBand_(a, o.amount)), st = stock_(v).filter(o => inBand_(a, o.amount)).concat(so);
   const bands = [[0, 500000, '≤500K'], [500000, 1000000, '500K–1Tr'], [1000000, 2000000, '1Tr–2Tr'], [2000000, 4000000, '2Tr–4Tr'], [4000000, 1e12, '>4Tr']]
     .map(b => { const x = st.filter(o => o.amount >= b[0] && o.amount < b[1]); return { t: b[2], n: x.length, sum: x.reduce((t, o) => t + o.amount, 0) }; });
   const rt0 = rates_()[a.d] || {}, rt = a.ctv ? { td: a.own.td, vts: a.own.vts, tiers: [{ from: 0, td: a.own.td, vts: a.own.vts }] } : rt0;
   const sub = !a.ctv && a.sub ? { ownLink: OW_ ? OW_.u : '', ownErr: OW_ && OW_.err ? OW_.err : '', ctvs: (ctvAll_()[a.d] || []), ctvOrders: Object.keys(r).filter(k => r[k].a === a.d && owner_(r[k]) !== a.d).map(k => Object.assign({ code: k, ctv: r[k].cn || String(owner_(r[k])).split('>')[1] }, r[k])).sort((x, y) => (x.ctv > y.ctv ? 1 : x.ctv < y.ctv ? -1 : x.amount - y.amount)) } : {};
-  return Object.assign({ name: a.name || a.d, d: a.d, ctv: !!a.ctv, parent: a.parent || '', sub: !a.ctv && !!a.sub, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, mix: !!a.mix, mixTxt: a.mix ? mixText_(a, rt0) : '', chk: chkView_(a), open: c.open !== false, hold: a.ctv && a.hold ? a.hold : (c.hold || 60),
+  return Object.assign({ name: a.name || a.d, d: a.d, ctv: !!a.ctv, parent: a.parent || '', sub: !a.ctv && !!a.sub, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, mix: !!a.mix, mixTxt: a.mix ? mixText_(a, rt0) : '', chk: chkView_(a), open: c.open !== false, hold: a.ctv ? (a.hold || a.cap || c.hold || 60) : (a.hold || c.hold || 60), days: dayList_(a),
     stock: { n: st.length, sum: sum_(st), bands, own: so.length ? { n: so.length, sum: sum_(so) } : null }, mine: mine_(r, a), now: Date.now() }, sub);
 }
 function agentInfo(pin) {
@@ -204,14 +219,14 @@ function agentTake(pin, q) {
   const a = agentByPin_(pin), c = cfg_();
   if (c.open === false) throw new Error('Kho đang tạm đóng, anh/chị liên hệ chủ kho.');
   const target = Math.round(+q.target || 0), k = Math.round(+q.k || 0), mn = +q.min || 0, mx = +q.max || 0, ty = q.ty === 'TD' || q.ty === 'VTS' ? q.ty : '';
-  const rt = rates_()[a.d] || {}, tagOf = amt => { const p = rateAt_(rt, ty, amt); return { p: p, t: p != null ? ty + ' ' + pctTxt_(p) + '%' : (ty || '') }; };
+  const rt = rates_()[a.d] || {}, dr = dayRates_()[a.d] || {}, tagOf = (amt, lot) => { const dk = dayKey_(lot), dt = dk && dr[dk]; let p = dt ? rateAt_(dt, ty, amt) : null; if (p == null) p = rateAt_(rt, ty, amt); return { p: p, t: p != null ? ty + ' ' + pctTxt_(p) + '%' : (ty || '') }; };
   if (!(target > 0)) throw new Error('Nhập số tiền cần lấy');
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const { s, v, r } = load_(a);
     const holding = mine_(r, a).filter(x => x.s === 'hold').reduce((t, x) => t + x.amount, 0);
     if (a.limit && holding + target > +a.limit) throw new Error('Vượt giới hạn giữ đơn (' + Number(a.limit).toLocaleString('vi-VN') + 'đ). Đang giữ ' + holding.toLocaleString('vi-VN') + 'đ.');
-    let lo = mn, hi = mx; const cuts = cuts_(rt);
+    let lo = mn, hi = mx; const cuts = cuts_(rt, dr);
     if (a.mix) { // lấy trộn: dải tự chọn nới ra trọn mức
       if (lo) { const b = brk_(cuts, lo); lo = b ? cuts[b - 1] : 0; } if (hi) { const b = brk_(cuts, hi); hi = b < cuts.length ? cuts[b] - 1 : 0; } }
     const okO = o => !r[o.code] && inBand_(a, o.amount) && (!lo || o.amount >= lo) && (!hi || o.amount <= hi);
@@ -222,11 +237,11 @@ function agentTake(pin, q) {
     if (!pick.length) throw new Error('Kho không còn bộ đơn phù hợp — thử số tiền khác hoặc nới dải tiền.');
     const now = Date.now();
     const pc = a.ctv && ty ? (a.own[ty.toLowerCase()] == null ? null : +a.own[ty.toLowerCase()]) : null;
-    const hk = a.ctv && a.hold ? Math.min(a.hold, c.hold || 60) : 0, ho = a.ctv && a.hold ? a.hold : 0;   // giờ giữ riêng CTV (kho anh không vượt giờ chung)
+    const gh = a.cap || c.hold || 60, hk = a.ctv ? (a.hold ? Math.min(a.hold, gh) : (a.cap || 0)) : (a.hold || 0), ho = a.hold || 0;   // giờ giữ riêng CTV (kho anh không vượt giờ chung)
     pick.forEach(o => { const cx = a.ctv ? { u: a.uid, cn: a.ctv, pc: pc } : {};
       if (o.src === 'o') { OW_.s.getRange(o.row, 4).setValue(a.ctv || a.name || a.d); const t2 = ty ? ty + (pc != null ? ' ' + pctTxt_(pc) + '%' : '') : ''; if (t2) OW_.s.getRange(o.row, 9).setValue(t2); if (a.ctv) OW_.s.getRange(o.row, 11).setValue('CTV ' + a.ctv);
         r[o.code] = Object.assign({ a: a.d, src: 'o', od: a.d, t: now, s: 'hold', amount: o.amount, lot: o.lot, ty: ty, p: null }, cx, ho ? { h: ho } : {}); OW_.v[o.row - 1][3] = 'x'; return; }
-      const g = tagOf(o.amount); s.getRange(o.row, 4).setValue(a.d); if (g.t) s.getRange(o.row, 9).setValue(g.t); if (a.ctv) s.getRange(o.row, 11).setValue('CTV ' + a.ctv);
+      const g = tagOf(o.amount, o.lot); s.getRange(o.row, 4).setValue(a.d); if (g.t) s.getRange(o.row, 9).setValue(g.t); if (a.ctv) s.getRange(o.row, 11).setValue('CTV ' + a.ctv);
       r[o.code] = Object.assign({ a: a.d, t: now, s: 'hold', amount: o.amount, lot: o.lot, ty: ty, p: g.p }, cx, hk ? { h: hk } : {}); v[o.row - 1][3] = a.d; });
     saveRes_(r);
     return Object.assign(view_(a, s, v, r), { picked: pick.map(o => o.code) });
@@ -346,7 +361,7 @@ function adminInfo(key) {
 }
 function adminSave(key, c) {
   admin_(key);
-  const agents = (c.agents || []).filter(a => a.d && a.pin).map(a => ({ name: String(a.name || a.d).trim(), d: String(a.d).trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'D').replace(/\s+/g, ''), pin: String(a.pin).trim(), rate: +String(a.rate).replace(',', '.') || 0, limit: +String(a.limit || 0).replace(/[^\d]/g, '') || 0, min: amt_(a.min), max: amt_(a.max), mix: !!a.mix, sub: !!a.sub, on: a.on !== false }));
+  const agents = (c.agents || []).filter(a => a.d && a.pin).map(a => ({ name: String(a.name || a.d).trim(), d: String(a.d).trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'D').replace(/\s+/g, ''), pin: String(a.pin).trim(), rate: +String(a.rate).replace(',', '.') || 0, limit: +String(a.limit || 0).replace(/[^\d]/g, '') || 0, min: amt_(a.min), max: amt_(a.max), mix: !!a.mix, sub: !!a.sub, hold: (h => h && h < 5 ? 5 : Math.min(h, 1440))(Math.round(+String(a.hold || '').replace(/[^\d]/g, '') || 0)), on: a.on !== false }));
   const pins = agents.map(a => a.pin); if (new Set(pins).size !== pins.length) throw new Error('Hai đại lý trùng mã PIN');
   const cp = new Set(); Object.values(ctvAll_()).forEach(l => (l || []).forEach(t => cp.add(String(t.pin)))); const dup = agents.find(a => cp.has(a.pin)); if (dup) throw new Error('PIN của ' + dup.name + ' trùng PIN một CTV');
   saveCfg_({ sheet: String(c.sheet || '').trim(), hold: Math.max(5, +c.hold || 60), open: c.open !== false, agents });

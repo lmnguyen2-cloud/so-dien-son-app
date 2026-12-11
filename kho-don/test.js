@@ -135,3 +135,15 @@ env.bang.push(['01/12/2026 08:00','DUCVENUS',2,2,''],['09/12/2026 08:00','DUCVEN
   const rr=S.res_();const save0=JSON.stringify(rr);rr['PB11079990001']={a:'DUCVENUS',s:'hold',amount:300000,t:Date.now()};S.saveRes_(rr);const held=true; try{S.adminDelete(KEY,'DUCVENUS')}catch(e){r2=e.message}
   const rr2=S.res_();delete rr2['PB11079990001'];S.saveRes_(rr2);const d=S.adminDelete(KEY,'tam'); gone=!d.cfg.agents.some(a=>a.d==='TAM'); let again=''; try{S.adminDelete(KEY,'TAM')}catch(e){again=e.message}
   console.log('del',r1,'|',r2,'|',gone,'|',again, held&&r1&&/đang giữ/.test(r2)&&gone&&again?'DEL OK':'DEL FAIL'); }
+// % theo ngày lô + mệnh giá, giờ giữ riêng từng đại lý
+{ const c=S.cfg_();c.agents=c.agents.map(a=>a.pin==='5678'?Object.assign({},a,{min:'',max:'',mix:false,hold:45}):a);S.adminSave(KEY,c);
+  const L='TUNG 14.11.26';[250000,260000,450000,470000].forEach((m,i)=>env.rows.splice(env.rows.length-1,0,[L,'PB1107008'+String(i).padStart(4,'0'),m,'','','','','']));
+  const L2='TUNG 15.11.26';env.rows.splice(env.rows.length-1,0,[L2,'PB110700850001',300000,'','','','','']);
+  env.bang.push(['10/12/2026 09:00','DUCVENUS',1,1,0]);
+  env.ngay.push(['DUCVENUS','1,10%','','','']); env.ngay[1][1]='1,1; 400k 1,4/1,6';
+  const v=S.agentTake('5678',{target:1430000,k:0,ty:'TD'});
+  const got=env.rows.filter(r=>v.picked.includes(r[1])).map(r=>[r[0],r[2],r[8]]);console.log('day',JSON.stringify(got));
+  const okDay=got.filter(g=>g[0]==='TUNG 14.11.26').every(g=>g[1]>=400000?g[2]==='TD 1,4%':g[2]==='TD 1,1%')&&got.filter(g=>g[0]==='TUNG 15.11.26').every(g=>g[2]==='TD 1%');
+  const rs=S.res_();const hh=v.picked.map(k=>rs[k].h);const days=S.agentInfo('5678').days;
+  console.log('hold',JSON.stringify(hh),JSON.stringify(S.agentInfo('5678').hold),JSON.stringify(days));
+  console.log('DAY',okDay&&hh.every(x=>x===45)&&S.agentInfo('5678').hold===45&&days.length===1&&days[0].d==='14/11'?'DAY OK':'DAY FAIL'); }

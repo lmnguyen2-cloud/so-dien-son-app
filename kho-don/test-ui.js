@@ -2,7 +2,7 @@ const {chromium}=require('playwright');const fs=require('fs');
 (async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:390,height:900}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
 const mk=fs.readFileSync(require('path').join(__dirname,'mock.js'),'utf8').replace('module.exports=makeEnv;','');const code=fs.readFileSync(require('path').join(__dirname,'Code.gs'),'utf8');
 await p.addInitScript(`${mk};const env=makeEnv();window.__env=env;const {PropertiesService,SpreadsheetApp,LockService,Utilities,HtmlService,ContentService,bang}=env;${code};
- adminSave('doi-ma-quan-ly',{sheet:'1fvuQYbjy_IAXPupJg8Ss6RTfRZZbIgGQY8js3q4kEJI',hold:60,open:true,agents:[{name:'Phúc',d:'PHUC',pin:'1234',rate:'2',limit:'10000000'}]});
+ env.ngay.push(['PHUC','1,5%; 400k 1,8%','2%']);adminSave('doi-ma-quan-ly',{sheet:'1fvuQYbjy_IAXPupJg8Ss6RTfRZZbIgGQY8js3q4kEJI',hold:60,open:true,agents:[{name:'Phúc',d:'PHUC',pin:'1234',rate:'2',limit:'10000000',hold:'90'}]});
  const fns={agentInfo,agentTake,agentDone,agentReturn,agentFinish,agentCheck,agentCheckView,adminInfo,adminSave,adminRelease};window.__doGet=doGet;
  window.google={script:{get run(){let ok=()=>{},no=()=>{};const r=new Proxy({},{get:(t,k)=>k==='withSuccessHandler'?(f=>{ok=f;return r}):k==='withFailureHandler'?(f=>{no=f;return r}):((...a)=>setTimeout(()=>{try{ok(JSON.parse(JSON.stringify(fns[k](...a))))}catch(e){no(e)}},20))});return r}}};`);
 await p.goto('file://'+require('path').join(__dirname,'Index.html'));
@@ -16,5 +16,5 @@ await p.click('#m-tbl input[type=checkbox]');await p.click('#m-fin');await p.cli
 await p.screenshot({path:'agent.png',fullPage:true});
 await p.click('#to-admin');await p.fill('#ad-key','doi-ma-quan-ly');await p.click('#ad-go');await p.waitForTimeout(200);
 await p.screenshot({path:'admin.png',fullPage:true});
-console.log('stn card',await p.evaluate(()=>({show:!document.getElementById('st-card').hidden,href:document.getElementById('st-a').href.slice(0,40),pin:decodeURIComponent(document.getElementById('st-a').href).includes('1234'),url:decodeURIComponent(document.getElementById('st-a').href).includes('script.google.com')})));
+console.log('days',await p.$eval('#a-days',e=>e.innerText.replace(/\n/g,' | ')),'| hold',await p.evaluate(()=>V.hold));console.log('stn card',await p.evaluate(()=>({show:!document.getElementById('st-card').hidden,href:document.getElementById('st-a').href.slice(0,40),pin:decodeURIComponent(document.getElementById('st-a').href).includes('1234'),url:decodeURIComponent(document.getElementById('st-a').href).includes('script.google.com')})));
 console.log('errs',errs,await p.evaluate(()=>document.body.scrollWidth));await b.close()})();
