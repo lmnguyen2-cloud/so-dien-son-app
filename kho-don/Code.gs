@@ -53,6 +53,8 @@ function dayRates_() { const s = book_().getSheetByName('% theo ngay'), o = {}; 
   (v[0] || []).forEach((h, j) => { const m = String(h).match(/^\s*(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*$/); if (m && j > 0) cols[j] = (+m[1]) + '/' + (+m[2]); });
   for (let i = 1; i < v.length; i++) { const k = norm_(v[i][0]); if (!k) continue; Object.keys(cols).forEach(j => { const t = parseDayCell_(v[i][j]); if (t) (o[k] = o[k] || {})[cols[j]] = t; }); }
   return o; }
+const todayKey_ = () => { const p = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'dd/MM').split('/'); return (+p[0]) + '/' + (+p[1]); };
+const lotAge_ = lot => { const m = String(lot || '').match(/(\d{1,2})\.(\d{1,2})\.(\d{2,4})/); if (!m) return 99999999; const y = +m[3] < 100 ? 2000 + (+m[3]) : +m[3]; return y * 10000 + (+m[2]) * 100 + (+m[1]); };
 const dayKey_ = lot => { const m = String(lot || '').match(/(\d{1,2})\.(\d{1,2})\.\d{2,4}/); return m ? (+m[1]) + '/' + (+m[2]) : ''; };
 // % theo loại + mệnh giá đơn: lấy bậc có "từ" lớn nhất ≤ số tiền
 function rateAt_(rt, ty, amount) { if (!rt || !ty) return null; let p = null; (rt.tiers || []).forEach(t => { if (amount >= t.from && t[ty.toLowerCase()] != null) p = t[ty.toLowerCase()]; }); return p; }
@@ -219,18 +221,20 @@ function agentTake(pin, q) {
   const a = agentByPin_(pin), c = cfg_();
   if (c.open === false) throw new Error('Kho đang tạm đóng, anh/chị liên hệ chủ kho.');
   const target = Math.round(+q.target || 0), k = Math.round(+q.k || 0), mn = +q.min || 0, mx = +q.max || 0, ty = q.ty === 'TD' || q.ty === 'VTS' ? q.ty : '';
-  const rt = rates_()[a.d] || {}, dr = dayRates_()[a.d] || {}, tagOf = (amt, lot) => { const dk = dayKey_(lot), dt = dk && dr[dk]; let p = dt ? rateAt_(dt, ty, amt) : null; if (p == null) p = rateAt_(rt, ty, amt); return { p: p, t: p != null ? ty + ' ' + pctTxt_(p) + '%' : (ty || '') }; };
+  const rt = rates_()[a.d] || {}, dr = dayRates_()[a.d] || {}, tagOf = (amt) => { const dt = dr[todayKey_()]; let p = dt ? rateAt_(dt, ty, amt) : null; if (p == null) p = rateAt_(rt, ty, amt); return { p: p, t: p != null ? ty + ' ' + pctTxt_(p) + '%' : (ty || '') }; };
   if (!(target > 0)) throw new Error('Nhập số tiền cần lấy');
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const { s, v, r } = load_(a);
     const holding = mine_(r, a).filter(x => x.s === 'hold').reduce((t, x) => t + x.amount, 0);
     if (a.limit && holding + target > +a.limit) throw new Error('Vượt giới hạn giữ đơn (' + Number(a.limit).toLocaleString('vi-VN') + 'đ). Đang giữ ' + holding.toLocaleString('vi-VN') + 'đ.');
-    let lo = mn, hi = mx; const cuts = cuts_(rt, dr);
+    let lo = mn, hi = mx; const cuts = cuts_(rt, dr[todayKey_()] ? { t: dr[todayKey_()] } : {});
     if (a.mix) { // lấy trộn: dải tự chọn nới ra trọn mức
       if (lo) { const b = brk_(cuts, lo); lo = b ? cuts[b - 1] : 0; } if (hi) { const b = brk_(cuts, hi); hi = b < cuts.length ? cuts[b] - 1 : 0; } }
     const okO = o => !r[o.code] && inBand_(a, o.amount) && (!lo || o.amount >= lo) && (!hi || o.amount <= hi);
-    const pool = stock_(v).filter(okO), opool = stockO_(v).filter(okO), pk = (P1, T, K) => a.mix ? mixPick_(P1, T, cuts, K) : pickSet_(P1, T, K);
+    const pool = stock_(v).filter(okO), opool = stockO_(v).filter(okO), pk0 = (P1, T, K) => a.mix ? mixPick_(P1, T, cuts, K) : pickSet_(P1, T, K), pk = (P1, T, K) => { // ưu tiên đơn lô ngày cũ: gộp dần từng ngày lô từ cũ tới mới, lấy nhóm cũ nhất cho được bộ tốt như cả kho
+      const full = pk0(P1, T, K), best = sum_(full); if (!full.length) return full; const ages = Array.from(new Set(P1.map(o => lotAge_(o.lot)))).sort((x, y) => x - y); if (ages.length < 2) return full;
+      for (let i = 0; i < ages.length - 1; i++) { const sub = pk0(P1.filter(o => lotAge_(o.lot) <= ages[i]), T, K); if (sub.length && sum_(sub) >= best) return sub; } return full; };
     let pick = pk(pool, target, k);   // ưu tiên kho anh Sơn
     if (opool.length) { if (k) { if (!pick.length) pick = pk(pool.concat(opool), target, k); }
       else { const rem = target - sum_(pick); if (rem > 0) pick = pick.concat(pk(opool, rem, 0)); } }
@@ -241,7 +245,7 @@ function agentTake(pin, q) {
     pick.forEach(o => { const cx = a.ctv ? { u: a.uid, cn: a.ctv, pc: pc } : {};
       if (o.src === 'o') { OW_.s.getRange(o.row, 4).setValue(a.ctv || a.name || a.d); const t2 = ty ? ty + (pc != null ? ' ' + pctTxt_(pc) + '%' : '') : ''; if (t2) OW_.s.getRange(o.row, 9).setValue(t2); if (a.ctv) OW_.s.getRange(o.row, 11).setValue('CTV ' + a.ctv);
         r[o.code] = Object.assign({ a: a.d, src: 'o', od: a.d, t: now, s: 'hold', amount: o.amount, lot: o.lot, ty: ty, p: null }, cx, ho ? { h: ho } : {}); OW_.v[o.row - 1][3] = 'x'; return; }
-      const g = tagOf(o.amount, o.lot); s.getRange(o.row, 4).setValue(a.d); if (g.t) s.getRange(o.row, 9).setValue(g.t); if (a.ctv) s.getRange(o.row, 11).setValue('CTV ' + a.ctv);
+      const g = tagOf(o.amount); s.getRange(o.row, 4).setValue(a.d); if (g.t) s.getRange(o.row, 9).setValue(g.t); if (a.ctv) s.getRange(o.row, 11).setValue('CTV ' + a.ctv);
       r[o.code] = Object.assign({ a: a.d, t: now, s: 'hold', amount: o.amount, lot: o.lot, ty: ty, p: g.p }, cx, hk ? { h: hk } : {}); v[o.row - 1][3] = a.d; });
     saveRes_(r);
     return Object.assign(view_(a, s, v, r), { picked: pick.map(o => o.code) });
