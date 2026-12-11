@@ -1,6 +1,6 @@
 const fs=require('fs');const env=require(require('path').join(__dirname,'mock'))();
 const src=fs.readFileSync(require('path').join(__dirname,'Code.gs'),'utf8');
-const f=new Function(...Object.keys(env).filter(k=>!['rows','props'].includes(k)),src+';return {adminSave,adminInfo,agentInfo,agentTake,agentDone,agentReturn,agentFinish,agentCheck,agentCheckView,agentStationPull,agentStationPush,agentCtvSave,agentOwnSave,doGet,adminRelease,expire_,cfg_,res_,saveRes_};');
+const f=new Function(...Object.keys(env).filter(k=>!['rows','props'].includes(k)),src+';return {adminSave,adminDelete,adminInfo,agentInfo,agentTake,agentDone,agentReturn,agentFinish,agentCheck,agentCheckView,agentStationPull,agentStationPush,agentCtvSave,agentOwnSave,doGet,adminRelease,expire_,cfg_,res_,saveRes_};');
 const S=f(...Object.keys(env).filter(k=>!['rows','props'].includes(k)).map(k=>env[k]));
 const KEY='doi-ma-quan-ly';
 console.log(S.adminSave(KEY,{sheet:'https://docs.google.com/spreadsheets/d/1fvuQYbjy_IAXPupJg8Ss6RTfRZZbIgGQY8js3q4kEJI/edit',hold:60,open:true,agents:[{name:'Phúc',d:'phuc',pin:'1234',rate:'2',limit:'5.000.000'},{name:'Đức Venus',d:'Đức Venus',pin:'5678',rate:'1,2'}]}).cfg.agents);
@@ -128,3 +128,10 @@ env.bang.push(['01/12/2026 08:00','DUCVENUS',2,2,''],['09/12/2026 08:00','DUCVEN
   const r=S.res_();Object.keys(r).forEach(k=>{if(r[k].src==='o'&&r[k].s==='hold')r[k].t-=300*60000});S.saveRes_(r);S.agentInfo('7777');
   if(own.rows.some(x=>x[3]==='Lan'&&!x[9]))ok=false;
   console.log('dbg',ad.res.some(x=>x.src==='o'),own.rows.filter(x=>x[3]).map(x=>x[1].slice(-3)+':'+x[3]+':'+x[9]).join(' '));console.log(ok?'OWN OK':'OWN FAIL'); }
+// xóa đại lý
+{ const c=S.cfg_(); const add=Object.assign({},c,{agents:c.agents.concat([{name:'Tam',d:'TAM',pin:'9911',rate:'1'}])}); S.adminSave(KEY,add);
+  let r1='',r2='',gone=false; try{S.adminDelete('sai','TAM')}catch(e){r1=e.message}
+  // đại lý đang giữ đơn thì không xóa
+  const rr=S.res_();const save0=JSON.stringify(rr);rr['PB11079990001']={a:'DUCVENUS',s:'hold',amount:300000,t:Date.now()};S.saveRes_(rr);const held=true; try{S.adminDelete(KEY,'DUCVENUS')}catch(e){r2=e.message}
+  const rr2=S.res_();delete rr2['PB11079990001'];S.saveRes_(rr2);const d=S.adminDelete(KEY,'tam'); gone=!d.cfg.agents.some(a=>a.d==='TAM'); let again=''; try{S.adminDelete(KEY,'TAM')}catch(e){again=e.message}
+  console.log('del',r1,'|',r2,'|',gone,'|',again, held&&r1&&/đang giữ/.test(r2)&&gone&&again?'DEL OK':'DEL FAIL'); }

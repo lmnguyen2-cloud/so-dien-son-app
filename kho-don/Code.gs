@@ -352,6 +352,18 @@ function adminSave(key, c) {
   saveCfg_({ sheet: String(c.sheet || '').trim(), hold: Math.max(5, +c.hold || 60), open: c.open !== false, agents });
   return adminInfo(key);
 }
+// xóa hẳn 1 đại lý (cột D = d): chặn nếu còn đơn đang giữ; dọn luôn CTV + kho riêng của đại lý đó
+function adminDelete(key, d) {
+  admin_(key); const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try { const c = cfg_(), k = norm_(d), ag = (c.agents || []).find(a => norm_(a.d) === k); if (!ag) throw new Error('Không thấy đại lý này (đã lưu chưa?)');
+    const r = res_(), hold = Object.keys(r).filter(x => r[x].a === ag.d && r[x].s === 'hold' && r[x].src !== 'o');
+    if (hold.length) throw new Error(ag.name + ' còn ' + hold.length + ' đơn đang giữ — thu hồi hoặc chờ báo xong rồi xóa');
+    c.agents = c.agents.filter(a => a !== ag); saveCfg_(c);
+    const cv = ctvAll_(); if (cv[ag.d]) { delete cv[ag.d]; P.setProperty('ctv', JSON.stringify(cv)); }
+    const ow = ownAll_(); if (ow[ag.d]) { delete ow[ag.d]; P.setProperty('own', JSON.stringify(ow)); }
+    return adminInfo(key);
+  } finally { lock.releaseLock(); }
+}
 function adminRelease(key, codes) {
   admin_(key); const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try { const s = sheet_(), v = readAll_(s), r = res_();
