@@ -1,6 +1,6 @@
 const fs=require('fs');const env=require(require('path').join(__dirname,'mock'))();
 const src=fs.readFileSync(require('path').join(__dirname,'Code.gs'),'utf8');
-const f=new Function(...Object.keys(env).filter(k=>!['rows','props'].includes(k)),src+';return {adminSave,adminInfo,agentInfo,agentTake,agentDone,agentReturn,agentFinish,agentCheck,agentCheckView,agentCtvSave,doGet,adminRelease,expire_,cfg_,res_,saveRes_};');
+const f=new Function(...Object.keys(env).filter(k=>!['rows','props'].includes(k)),src+';return {adminSave,adminInfo,agentInfo,agentTake,agentDone,agentReturn,agentFinish,agentCheck,agentCheckView,agentCtvSave,agentOwnSave,doGet,adminRelease,expire_,cfg_,res_,saveRes_};');
 const S=f(...Object.keys(env).filter(k=>!['rows','props'].includes(k)).map(k=>env[k]));
 const KEY='doi-ma-quan-ly';
 console.log(S.adminSave(KEY,{sheet:'https://docs.google.com/spreadsheets/d/1fvuQYbjy_IAXPupJg8Ss6RTfRZZbIgGQY8js3q4kEJI/edit',hold:60,open:true,agents:[{name:'Phúc',d:'phuc',pin:'1234',rate:'2',limit:'5.000.000'},{name:'Đức Venus',d:'Đức Venus',pin:'5678',rate:'1,2'}]}).cfg.agents);
@@ -85,3 +85,29 @@ env.bang.push(['01/12/2026 08:00','DUCVENUS',2,2,''],['09/12/2026 08:00','DUCVEN
   const c2=S.cfg_();c2.agents=c2.agents.map(a=>Object.assign({},a,{sub:false}));S.adminSave(KEY,c2);if(!ex(()=>S.agentInfo('7777'),/PIN/))ok=false;
   if(!ex(()=>S.adminSave(KEY,Object.assign({},c2,{agents:c2.agents.concat([{name:'Z',d:'Z',pin:'7777'}])})),/trùng PIN một CTV/))ok=false;
   console.log(ok?'CTV OK':'CTV FAIL'); }
+// Kho riêng của đại lý có CTV: ưu tiên kho anh, thiếu lấy kho riêng; đơn kho riêng ghi sheet riêng; giờ giữ riêng CTV
+{ let ok=true;const ex=(f,re)=>{try{f();return false}catch(e){return re.test(e.message)}};
+  const c=S.cfg_();c.agents=c.agents.map(a=>a.pin==='1234'?Object.assign({},a,{sub:true,limit:0,min:0,max:0}):a);S.adminSave(KEY,c);
+  S.agentCtvSave('1234',[{name:'Lan',pin:'7777',td:'0,8',vts:'1,5',hold:'240'}]);
+  const sonCode=env.rows.find(r=>/^PB/.test(String(r[1])))[1];
+  const own=env.addBook('OWNID1234567890123456789',[['NGUYET 11.12','PB11070099001',300000,'','','','','',''],['NGUYET 11.12','PB11070099002',450000,'','','','','',''],['NGUYET 11.12',sonCode,500000,'','','','','',''],['NGUYET 11.12','PB11070099003',800000,'','','','','','']]);
+  if(!ex(()=>S.agentOwnSave('7777','x'),/không được gắn/))ok=false;
+  if(!ex(()=>S.agentOwnSave('1234','abc'),/Không mở được/))ok=false;
+  let pv=S.agentOwnSave('1234','https://docs.google.com/spreadsheets/d/OWNID1234567890123456789/edit');
+  console.log('own stock',JSON.stringify(pv.stock.own),'link ok',!!pv.ownLink);if(!pv.stock.own||pv.stock.own.n!==3)ok=false;   // mã trùng sổ anh bị bỏ
+  const sonSum=pv.stock.sum-pv.stock.own.sum;
+  let v=S.agentTake('7777',{target:sonSum+700000,ty:'TD'});const got=v.mine.filter(x=>v.picked.includes(x.code));
+  const og=got.filter(x=>x.src==='o'),sg=got.filter(x=>x.src!=='o');
+  console.log('take son',sg.length,'own',og.map(x=>x.code.slice(-3)+':'+x.amount).join(','),'h',got[0].h,og[0]&&og[0].h);
+  if(!og.length||!sg.length||sg.some(x=>x.h!==60)||og.some(x=>x.h!==240))ok=false;   // kho anh: giờ chung 60', kho riêng: 240'
+  const orow=own.rows.find(r=>r[1]===og[0].code);console.log('own sheet row',orow.slice(1,11).join('|'));if(orow[3]!=='Lan'||orow[10]!=='CTV Lan'||!/TD 0,8%/.test(orow[8]))ok=false;
+  if(env.rows.some(r=>r[1]===og[0].code))ok=false;
+  S.agentDone('7777',[og[0].code]);if(!/^KD xong/.test(own.rows.find(r=>r[1]===og[0].code)[9]))ok=false;
+  if(og[1]){S.agentReturn('7777',[og[1].code]);const rr=own.rows.find(r=>r[1]===og[1].code);if(rr[3]||rr[10]||rr[8])ok=false;}
+  pv=S.agentInfo('1234');console.log('parent ctvOrders',pv.ctvOrders.map(x=>x.code.slice(-3)+':'+(x.src||'k')+':'+x.s).join(' '));
+  if(!pv.ctvOrders.some(x=>x.src==='o'&&x.s==='done'))ok=false;
+  const ad=S.adminInfo(KEY);if(ad.res.some(x=>x.src==='o'))ok=false;
+  // hết giờ giữ kho riêng → trả về sheet riêng
+  const r=S.res_();Object.keys(r).forEach(k=>{if(r[k].src==='o'&&r[k].s==='hold')r[k].t-=300*60000});S.saveRes_(r);S.agentInfo('7777');
+  if(own.rows.some(x=>x[3]==='Lan'&&!x[9]))ok=false;
+  console.log('dbg',ad.res.some(x=>x.src==='o'),own.rows.filter(x=>x[3]).map(x=>x[1].slice(-3)+':'+x[3]+':'+x[9]).join(' '));console.log(ok?'OWN OK':'OWN FAIL'); }

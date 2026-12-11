@@ -12,8 +12,8 @@ function saveCfg_(c) { P.setProperty('cfg', JSON.stringify(c)); }
 function res_() { return JSON.parse(P.getProperty('res') || '{}'); }
 function saveRes_(r) { P.setProperty('res', JSON.stringify(r)); }
 
-const APP_FNS = ['agentInfo', 'agentTake', 'agentDone', 'agentReturn', 'agentFinish', 'agentCheck', 'agentCheckView', 'agentCtvSave'];
-const appFn_ = n => ({ agentInfo, agentTake, agentDone, agentReturn, agentFinish, agentCheck, agentCheckView, agentCtvSave })[n];
+const APP_FNS = ['agentInfo', 'agentTake', 'agentDone', 'agentReturn', 'agentFinish', 'agentCheck', 'agentCheckView', 'agentCtvSave', 'agentOwnSave'];
+const appFn_ = n => ({ agentInfo, agentTake, agentDone, agentReturn, agentFinish, agentCheck, agentCheckView, agentCtvSave, agentOwnSave })[n];
 function doGet(e) {
   if (e && e.parameter && e.parameter.q) { let out;   // API JSON cho app Sổ (trạm check) — cần mã quản lý
     try { const b = JSON.parse(e.parameter.q);
@@ -104,10 +104,10 @@ function stock_(v) {
 
 // trả lại đơn giữ quá hạn
 function expire_(s, v) {
-  const c = cfg_(), r = res_(), now = Date.now(), lim = (c.hold || 60) * 60000; let changed = false;
+  const c = cfg_(), r = res_(), now = Date.now(); let changed = false;
   Object.keys(r).forEach(code => {
-    const x = r[code];
-    if (x.s === 'hold' && now - x.t > lim) {
+    const x = r[code]; if (x.src === 'o') return;   // đơn kho riêng của đại lý: expOwn_ lo
+    if (x.s === 'hold' && now - x.t > (x.h || c.hold || 60) * 60000) {
       const i = v.findIndex(row => String(row[1]).trim().toUpperCase() === code);
       if (i >= 0 && String(v[i][3]).trim().toUpperCase() === x.a) { clearDI_(s, i); v[i][3] = ''; }
       delete r[code]; changed = true;
@@ -117,12 +117,30 @@ function expire_(s, v) {
   return r;
 }
 
+// ---------- Kho riêng của đại lý có CTV (vd Võ Nguyệt): sheet riêng A lô · B mã · C tiền; chỉ đại lý + CTV của họ thấy ----------
+// property 'own' = { D_ĐẠI_LÝ: link sheet }. Lấy đơn ưu tiên kho anh Sơn trước, thiếu mới lấy kho riêng; mã trùng sổ anh thì bỏ.
+// Đơn kho riêng: ghi lên sheet đại lý (D = người lấy, I = loại + % CTV, J = KD xong, K = CTV), không đụng sổ anh.
+let OW_ = null;
+function ownAll_() { return JSON.parse(P.getProperty('own') || '{}'); }
+function openOwn_(u) { const m = String(u).match(/\/d\/([a-zA-Z0-9-_]{20,})/) || String(u).trim().match(/^([a-zA-Z0-9-_]{20,})$/); if (!m) throw new Error('Link sheet kho riêng không đúng'); return SpreadsheetApp.openById(m[1]).getSheets()[0]; }
+function expOwn_(r) { if (!OW_ || !OW_.s) return false; const c = cfg_(), now = Date.now(); let ch = false;
+  Object.keys(r).forEach(code => { const x = r[code]; if (x.src !== 'o' || x.od !== OW_.d) return;
+    if (x.s === 'hold' && now - x.t > (x.h || c.hold || 60) * 60000) { const i = OW_.v.findIndex(row => String(row[1]).trim().toUpperCase() === code); if (i >= 0 && String(OW_.v[i][3]).trim()) { clearDI_(OW_.s, i); OW_.v[i][3] = ''; } delete r[code]; ch = true; }
+    else if (x.s === 'done' && now - x.t > 3 * 86400000) { delete r[code]; ch = true; } });
+  return ch; }
+function load_(a) { const s = sheet_(), v = readAll_(s), r = expire_(s, v); OW_ = null;
+  if (a.ctv || a.sub) { const u = ownAll_()[a.d]; if (u) { try { const os = openOwn_(u); OW_ = { s: os, v: readAll_(os), d: a.d, u: u }; if (expOwn_(r)) saveRes_(r); } catch (e) { OW_ = { err: e.message, d: a.d, u: u }; } } }
+  return { s, v, r }; }
+function stockO_(v) { if (!OW_ || !OW_.v) return []; const son = new Set(v.map(row => String(row[1]).trim().toUpperCase()));
+  return stock_(OW_.v).filter(o => !son.has(o.code)).map(o => Object.assign(o, { src: 'o' })); }
+const sum_ = x => x.reduce((t, o) => t + o.amount, 0);
+
 // ---------- CTV (cộng tác viên) dưới 1 đại lý: đại lý được bật "CTV" ở Chủ kho tự tạo CTV + đặt % riêng ----------
 // property 'ctv' = { D_ĐẠI_LÝ: [{ name, k, pin, td, vts, min, max, mix, limit, on }] }. Đơn CTV lấy: cột D = đại lý (anh tính bank với đại lý), cột K = tên CTV.
 function ctvAll_() { return JSON.parse(P.getProperty('ctv') || '{}'); }
 const owner_ = x => x.u || x.a;   // ai đang giữ đơn: đại lý = D, CTV = D>TÊN
 function ctvAgent_(p, t) { const lo = Math.max(p.min || 0, t.min || 0), hi = p.max && t.max ? Math.min(p.max, t.max) : (p.max || t.max || 0);
-  return { name: t.name, d: p.d, uid: p.d + '>' + t.k, ctv: t.name, parent: p.name || p.d, min: lo, max: hi, mix: !!(p.mix || t.mix), limit: +t.limit || 0, own: { td: t.td, vts: t.vts }, on: true }; }
+  return { name: t.name, d: p.d, uid: p.d + '>' + t.k, ctv: t.name, parent: p.name || p.d, min: lo, max: hi, mix: !!(p.mix || t.mix), limit: +t.limit || 0, hold: +t.hold || 0, own: { td: t.td, vts: t.vts }, on: true }; }
 function agentByPin_(pin) {
   pin = String(pin).trim(); const c = cfg_(), a = c.agents.find(x => String(x.pin) === pin && x.on !== false);
   if (a) return Object.assign({}, a, { uid: a.d });
@@ -170,16 +188,16 @@ function pickSet_(items, target, k) {
 // ---------- API cho đại lý ----------
 function mine_(r, a) { return Object.keys(r).filter(c => owner_(r[c]) === a.uid).map(c => Object.assign({ code: c }, r[c], a.ctv ? { p: r[c].pc } : {})).sort((x, y) => x.amount - y.amount); }
 function view_(a, s, v, r) {
-  const c = cfg_(), st = stock_(v).filter(o => inBand_(a, o.amount));
+  const c = cfg_(), so = stockO_(v).filter(o => inBand_(a, o.amount)), st = stock_(v).filter(o => inBand_(a, o.amount)).concat(so);
   const bands = [[0, 500000, '≤500K'], [500000, 1000000, '500K–1Tr'], [1000000, 2000000, '1Tr–2Tr'], [2000000, 4000000, '2Tr–4Tr'], [4000000, 1e12, '>4Tr']]
     .map(b => { const x = st.filter(o => o.amount >= b[0] && o.amount < b[1]); return { t: b[2], n: x.length, sum: x.reduce((t, o) => t + o.amount, 0) }; });
   const rt0 = rates_()[a.d] || {}, rt = a.ctv ? { td: a.own.td, vts: a.own.vts, tiers: [{ from: 0, td: a.own.td, vts: a.own.vts }] } : rt0;
-  const sub = !a.ctv && a.sub ? { ctvs: (ctvAll_()[a.d] || []), ctvOrders: Object.keys(r).filter(k => r[k].a === a.d && owner_(r[k]) !== a.d).map(k => Object.assign({ code: k, ctv: r[k].cn || String(owner_(r[k])).split('>')[1] }, r[k])).sort((x, y) => (x.ctv > y.ctv ? 1 : x.ctv < y.ctv ? -1 : x.amount - y.amount)) } : {};
-  return Object.assign({ name: a.name || a.d, d: a.d, ctv: !!a.ctv, parent: a.parent || '', sub: !a.ctv && !!a.sub, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, mix: !!a.mix, mixTxt: a.mix ? mixText_(a, rt0) : '', chk: chkView_(a), open: c.open !== false, hold: c.hold || 60,
-    stock: { n: st.length, sum: st.reduce((t, o) => t + o.amount, 0), bands }, mine: mine_(r, a), now: Date.now() }, sub);
+  const sub = !a.ctv && a.sub ? { ownLink: OW_ ? OW_.u : '', ownErr: OW_ && OW_.err ? OW_.err : '', ctvs: (ctvAll_()[a.d] || []), ctvOrders: Object.keys(r).filter(k => r[k].a === a.d && owner_(r[k]) !== a.d).map(k => Object.assign({ code: k, ctv: r[k].cn || String(owner_(r[k])).split('>')[1] }, r[k])).sort((x, y) => (x.ctv > y.ctv ? 1 : x.ctv < y.ctv ? -1 : x.amount - y.amount)) } : {};
+  return Object.assign({ name: a.name || a.d, d: a.d, ctv: !!a.ctv, parent: a.parent || '', sub: !a.ctv && !!a.sub, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, mix: !!a.mix, mixTxt: a.mix ? mixText_(a, rt0) : '', chk: chkView_(a), open: c.open !== false, hold: a.ctv && a.hold ? a.hold : (c.hold || 60),
+    stock: { n: st.length, sum: sum_(st), bands, own: so.length ? { n: so.length, sum: sum_(so) } : null }, mine: mine_(r, a), now: Date.now() }, sub);
 }
 function agentInfo(pin) {
-  const a = agentByPin_(pin), s = sheet_(), v = readAll_(s), r = expire_(s, v);
+  const a = agentByPin_(pin), { s, v, r } = load_(a);
   return view_(a, s, v, r);
 }
 function agentTake(pin, q) {
@@ -190,19 +208,26 @@ function agentTake(pin, q) {
   if (!(target > 0)) throw new Error('Nhập số tiền cần lấy');
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
-    const s = sheet_(), v = readAll_(s), r = expire_(s, v);
+    const { s, v, r } = load_(a);
     const holding = mine_(r, a).filter(x => x.s === 'hold').reduce((t, x) => t + x.amount, 0);
     if (a.limit && holding + target > +a.limit) throw new Error('Vượt giới hạn giữ đơn (' + Number(a.limit).toLocaleString('vi-VN') + 'đ). Đang giữ ' + holding.toLocaleString('vi-VN') + 'đ.');
     let lo = mn, hi = mx; const cuts = cuts_(rt);
     if (a.mix) { // lấy trộn: dải tự chọn nới ra trọn mức
       if (lo) { const b = brk_(cuts, lo); lo = b ? cuts[b - 1] : 0; } if (hi) { const b = brk_(cuts, hi); hi = b < cuts.length ? cuts[b] - 1 : 0; } }
-    const pool = stock_(v).filter(o => !r[o.code] && inBand_(a, o.amount) && (!lo || o.amount >= lo) && (!hi || o.amount <= hi));
-    const pick = a.mix ? mixPick_(pool, target, cuts, k) : pickSet_(pool, target, k);
+    const okO = o => !r[o.code] && inBand_(a, o.amount) && (!lo || o.amount >= lo) && (!hi || o.amount <= hi);
+    const pool = stock_(v).filter(okO), opool = stockO_(v).filter(okO), pk = (P1, T, K) => a.mix ? mixPick_(P1, T, cuts, K) : pickSet_(P1, T, K);
+    let pick = pk(pool, target, k);   // ưu tiên kho anh Sơn
+    if (opool.length) { if (k) { if (!pick.length) pick = pk(pool.concat(opool), target, k); }
+      else { const rem = target - sum_(pick); if (rem > 0) pick = pick.concat(pk(opool, rem, 0)); } }
     if (!pick.length) throw new Error('Kho không còn bộ đơn phù hợp — thử số tiền khác hoặc nới dải tiền.');
     const now = Date.now();
     const pc = a.ctv && ty ? (a.own[ty.toLowerCase()] == null ? null : +a.own[ty.toLowerCase()]) : null;
-    pick.forEach(o => { const g = tagOf(o.amount); s.getRange(o.row, 4).setValue(a.d); if (g.t) s.getRange(o.row, 9).setValue(g.t); if (a.ctv) s.getRange(o.row, 11).setValue('CTV ' + a.ctv);
-      r[o.code] = Object.assign({ a: a.d, t: now, s: 'hold', amount: o.amount, lot: o.lot, ty: ty, p: g.p }, a.ctv ? { u: a.uid, cn: a.ctv, pc: pc } : {}); v[o.row - 1][3] = a.d; });
+    const hk = a.ctv && a.hold ? Math.min(a.hold, c.hold || 60) : 0, ho = a.ctv && a.hold ? a.hold : 0;   // giờ giữ riêng CTV (kho anh không vượt giờ chung)
+    pick.forEach(o => { const cx = a.ctv ? { u: a.uid, cn: a.ctv, pc: pc } : {};
+      if (o.src === 'o') { OW_.s.getRange(o.row, 4).setValue(a.ctv || a.name || a.d); const t2 = ty ? ty + (pc != null ? ' ' + pctTxt_(pc) + '%' : '') : ''; if (t2) OW_.s.getRange(o.row, 9).setValue(t2); if (a.ctv) OW_.s.getRange(o.row, 11).setValue('CTV ' + a.ctv);
+        r[o.code] = Object.assign({ a: a.d, src: 'o', od: a.d, t: now, s: 'hold', amount: o.amount, lot: o.lot, ty: ty, p: null }, cx, ho ? { h: ho } : {}); OW_.v[o.row - 1][3] = 'x'; return; }
+      const g = tagOf(o.amount); s.getRange(o.row, 4).setValue(a.d); if (g.t) s.getRange(o.row, 9).setValue(g.t); if (a.ctv) s.getRange(o.row, 11).setValue('CTV ' + a.ctv);
+      r[o.code] = Object.assign({ a: a.d, t: now, s: 'hold', amount: o.amount, lot: o.lot, ty: ty, p: g.p }, cx, hk ? { h: hk } : {}); v[o.row - 1][3] = a.d; });
     saveRes_(r);
     return Object.assign(view_(a, s, v, r), { picked: pick.map(o => o.code) });
   } finally { lock.releaseLock(); }
@@ -210,20 +235,21 @@ function agentTake(pin, q) {
 // báo xong: giữ trong danh sách + ghi cột J sổ tháng "KD xong dd/MM HH:mm" (app Sổ › Bank khách lấy theo cột này)
 function doneImpl_(a, s, v, r, codes) { const now = Date.now(), tag = 'KD xong ' + Utilities.formatDate(new Date(now), 'Asia/Ho_Chi_Minh', 'dd/MM HH:mm');
   (codes || []).forEach(c => { if (r[c] && owner_(r[c]) === a.uid && r[c].s === 'hold') { r[c].s = 'done'; r[c].t = now;
-    const i = v.findIndex(row => String(row[1]).trim().toUpperCase() === c); if (i >= 0) s.getRange(i + 1, 10).setValue(tag); } }); }
+    const S2 = r[c].src === 'o' ? OW_ && OW_.s ? OW_ : null : { s, v }; if (!S2) return; const i = S2.v.findIndex(row => String(row[1]).trim().toUpperCase() === c); if (i >= 0) S2.s.getRange(i + 1, 10).setValue(tag); } }); }
 function retImpl_(a, s, v, r, codes) { (codes || []).forEach(c => { const x = r[c]; if (!x || owner_(x) !== a.uid || x.s !== 'hold') return;
+  if (x.src === 'o') { if (OW_ && OW_.s) { const j = OW_.v.findIndex(row => String(row[1]).trim().toUpperCase() === c); if (j >= 0 && String(OW_.v[j][3]).trim()) { clearDI_(OW_.s, j); OW_.v[j][3] = ''; } } delete r[c]; return; }
   const i = v.findIndex(row => String(row[1]).trim().toUpperCase() === c);
   if (i >= 0 && String(v[i][3]).trim().toUpperCase() === a.d) { clearDI_(s, i); v[i][3] = ''; }
   delete r[c]; }); }
 function agentDone(pin, codes) {
   const a = agentByPin_(pin), lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try { const s = sheet_(), v = readAll_(s), r = expire_(s, v); doneImpl_(a, s, v, r, codes); saveRes_(r); return view_(a, s, v, r); }
+  try { const { s, v, r } = load_(a); doneImpl_(a, s, v, r, codes); saveRes_(r); return view_(a, s, v, r); }
   finally { lock.releaseLock(); }
 }
 // xong phần đã chọn, trả hết phần còn lại đang giữ
 function agentFinish(pin, codes) {
   const a = agentByPin_(pin), lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try { const s = sheet_(), v = readAll_(s), r = expire_(s, v), want = (codes || []).map(c => String(c).trim().toUpperCase());
+  try { const { s, v, r } = load_(a), want = (codes || []).map(c => String(c).trim().toUpperCase());
     const rest = Object.keys(r).filter(c => owner_(r[c]) === a.uid && r[c].s === 'hold' && want.indexOf(c) < 0);
     doneImpl_(a, s, v, r, want); retImpl_(a, s, v, r, rest); saveRes_(r); return Object.assign(view_(a, s, v, r), { returned: rest.length });
   } finally { lock.releaseLock(); }
@@ -259,7 +285,7 @@ function api_(b) {
 }
 function agentReturn(pin, codes) {
   const a = agentByPin_(pin), lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try { const s = sheet_(), v = readAll_(s), r = expire_(s, v); retImpl_(a, s, v, r, codes); saveRes_(r); return view_(a, s, v, r); }
+  try { const { s, v, r } = load_(a); retImpl_(a, s, v, r, codes); saveRes_(r); return view_(a, s, v, r); }
   finally { lock.releaseLock(); }
 }
 
@@ -272,13 +298,24 @@ function agentCtvSave(pin, list) {
       const name = String(t.name || '').trim(), p = String(t.pin || '').trim();
       if (!name) throw new Error('CTV thiếu tên'); if (!/^\d{4,8}$/.test(p)) throw new Error('PIN của ' + name + ' phải là 4–8 chữ số');
       const td = pc(t.td), vts = pc(t.vts); if ([td, vts].some(x => x != null && (isNaN(x) || x < 0 || x > 10))) throw new Error('% của ' + name + ' không hợp lệ');
-      return { name, k: norm_(name), pin: p, td, vts, min: amt_(t.min), max: amt_(t.max), mix: !!t.mix, limit: amt_(t.limit), on: t.on !== false }; });
+      return { name, k: norm_(name), pin: p, td, vts, min: amt_(t.min), max: amt_(t.max), mix: !!t.mix, limit: amt_(t.limit), hold: Math.max(0, Math.min(24 * 60, Math.round(+String(t.hold || '').replace(/[^\d]/g, '') || 0))), on: t.on !== false }; });
     const ks = out.map(t => t.k); if (new Set(ks).size !== ks.length) throw new Error('Hai CTV trùng tên');
     const used = new Set(c.agents.map(x => String(x.pin))); Object.keys(all).forEach(pd => { if (pd !== a.d) (all[pd] || []).forEach(t => used.add(String(t.pin))); });
     const ps = out.map(t => t.pin); if (new Set(ps).size !== ps.length) throw new Error('Hai CTV trùng PIN');
     const bad = out.find(t => used.has(t.pin)); if (bad) throw new Error('PIN của ' + bad.name + ' đã có người dùng, chọn PIN khác');
     all[a.d] = out; P.setProperty('ctv', JSON.stringify(all));
-    const s = sheet_(), v = readAll_(s), r = expire_(s, v); return view_(a, s, v, r);
+    const { s, v, r } = load_(a); return view_(a, s, v, r);
+  } finally { lock.releaseLock(); }
+}
+
+// đại lý có CTV lưu link sheet kho riêng (trống = bỏ). Sheet phải chia sẻ quyền sửa cho tài khoản chạy Kho đơn.
+function agentOwnSave(pin, link) {
+  const a = agentByPin_(pin); if (a.ctv || !a.sub) throw new Error('Tài khoản này không được gắn kho riêng');
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try { const u = String(link || '').trim(), all = ownAll_();
+    if (u) { let os; try { os = openOwn_(u); os.getLastRow(); } catch (e) { throw new Error('Không mở được sheet kho riêng — kiểm tra link và chia sẻ quyền sửa cho ' + Session.getEffectiveUser().getEmail()); } all[a.d] = u; }
+    else delete all[a.d];
+    P.setProperty('own', JSON.stringify(all)); const { s, v, r } = load_(a); return view_(a, s, v, r);
   } finally { lock.releaseLock(); }
 }
 
@@ -287,7 +324,7 @@ function admin_(key) { if (key !== MA_QUAN_LY) { Utilities.sleep(800); throw new
 function adminInfo(key) {
   admin_(key); const c = cfg_(); let name = '', r = res_(), st = null;
   try { const b = book_(); name = b.getName(); const s = b.getSheets()[0], v = readAll_(s); r = expire_(s, v); const x = stock_(v); st = { n: x.length, sum: x.reduce((t, o) => t + o.amount, 0) }; } catch (e) { name = 'Lỗi: ' + e.message; }
-  return { cfg: c, sheetName: name, stock: st, res: Object.keys(r).map(k => Object.assign({ code: k }, r[k])).sort((a, b) => b.t - a.t), now: Date.now() };
+  return { cfg: c, sheetName: name, stock: st, res: Object.keys(r).filter(k => r[k].src !== 'o').map(k => Object.assign({ code: k }, r[k])).sort((a, b) => b.t - a.t), now: Date.now() };
 }
 function adminSave(key, c) {
   admin_(key);
@@ -300,7 +337,7 @@ function adminSave(key, c) {
 function adminRelease(key, codes) {
   admin_(key); const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try { const s = sheet_(), v = readAll_(s), r = res_();
-    (codes || []).forEach(c => { const x = r[c]; if (!x) return; if (x.s === 'hold') { const i = v.findIndex(row => String(row[1]).trim().toUpperCase() === c); if (i >= 0 && String(v[i][3]).trim().toUpperCase() === x.a) clearDI_(s, i); } delete r[c]; });
+    (codes || []).forEach(c => { const x = r[c]; if (!x || x.src === 'o') return; if (x.s === 'hold') { const i = v.findIndex(row => String(row[1]).trim().toUpperCase() === c); if (i >= 0 && String(v[i][3]).trim().toUpperCase() === x.a) clearDI_(s, i); } delete r[c]; });
     saveRes_(r); return adminInfo(key);
   } finally { lock.releaseLock(); }
 }

@@ -85,9 +85,16 @@ input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:
     <div class="muted">Tích chọn đơn để gửi riêng (không tích = gửi tất cả).</div>
     <div id="d-msg"></div>
   </div>
+  <div class="card" id="ow-card" hidden>
+    <h2>Kho riêng của anh/chị</h2>
+    <p class="muted" style="margin:0">Dán link Google Sheet đơn anh/chị tự lấy ngoài (cột A lô · B mã · C tiền), chia sẻ quyền <b>sửa</b> cho lm.nguyen2@gmail.com. Anh/chị và CTV lấy đơn sẽ <b>ưu tiên kho anh Sơn trước</b>, thiếu mới lấy thêm kho riêng. Đơn kho riêng ghi lên sheet của anh/chị, không vào sổ anh Sơn.</p>
+    <input id="ow-link" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off">
+    <div class="btns"><button class="btn" id="ow-save">Lưu kho riêng</button></div>
+    <div class="muted" id="ow-st"></div><div id="ow-msg"></div>
+  </div>
   <div class="card" id="cv-card" hidden>
     <h2>CTV của anh/chị</h2>
-    <p class="muted" style="margin:0">CTV vào kho bằng PIN riêng và chỉ thấy % anh/chị đặt ở đây. Đơn CTV lấy được ghi sổ dưới tên anh/chị (anh Sơn tính bank với anh/chị), anh/chị tự trả CTV. Đơn từ / Đơn đến = mức đơn CTV được lấy, không vượt mức của anh/chị. Giữ tối đa = tổng tiền CTV giữ cùng lúc (trống = không giới hạn).</p>
+    <p class="muted" style="margin:0">CTV vào kho bằng PIN riêng và chỉ thấy % anh/chị đặt ở đây. Đơn CTV lấy được ghi sổ dưới tên anh/chị (anh Sơn tính bank với anh/chị), anh/chị tự trả CTV. Đơn từ / Đơn đến = mức đơn CTV được lấy, không vượt mức của anh/chị. Giữ tối đa = tổng tiền CTV giữ cùng lúc (trống = không giới hạn). Giữ (phút) = thời gian CTV được giữ đơn trước khi tự trả về kho (trống = theo kho; đơn kho anh Sơn không quá giờ chung của kho).</p>
     <div class="tbl"><table id="cv-tbl"></table></div>
     <div class="btns"><button class="btn ghost" id="cv-add">+ Thêm CTV</button><button class="btn" id="cv-save">Lưu CTV</button></div>
     <div id="cv-msg"></div>
@@ -129,7 +136,7 @@ input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:
   </div>
   <button class="link" id="to-agent">Về trang đại lý</button>
 </div>
-<div class="appver">Kho Đơn · bản 1.2</div><button class="link" id="to-admin">Chủ kho: quản lý</button>
+<div class="appver">Kho Đơn · bản 1.3</div><button class="link" id="to-admin">Chủ kho: quản lý</button>
 </div>
 
 <script>
@@ -149,7 +156,7 @@ let PIN=ls.get('pin'),V=null,K=0,TY='';
 function showAgent(v){V=v;$('v-login').hidden=true;$('v-agent').hidden=false;
   $('a-name').textContent=v.name+(v.ctv?` · CTV của ${v.parent}`:'');$('a-rate').innerHTML=(v.td==null&&v.vts==null)?'—':(v.tiers&&v.tiers.length>1)?v.tiers.map(t=>`<div style="font-size:14px;white-space:nowrap">${t.from?'từ '+(t.from>=1e6?(t.from/1e6+'tr').replace('.',','):Math.round(t.from/1e3)+'k'):'dưới '+(v.tiers[1].from>=1e6?(v.tiers[1].from/1e6+'tr'):Math.round(v.tiers[1].from/1e3)+'k')}: TD ${t.td==null?'—':pct(t.td)} · VTS ${t.vts==null?'—':pct(t.vts)}</div>`).join(''):`TD ${v.td==null?'—':pct(v.td)}<br>VTS ${v.vts==null?'—':pct(v.vts)}`;$('a-limit').textContent=[v.limit?`Giữ tối đa ${dots(v.limit)}đ cùng lúc`:'',(v.min||v.max)?`Mức đơn của anh/chị: ${v.min?dots(v.min):'0'} – ${v.max?dots(v.max):'không giới hạn'}`:'',v.mix?`Lấy trộn: mỗi lượt có đủ loại ${v.mixTxt}`:''].filter(Boolean).join(' · ');
 
-  $('a-stock').innerHTML=v.open?`Kho còn <b>${v.stock.n}</b> đơn · <b>${dots(v.stock.sum)}</b>`:'<span class="pill b">Kho đang tạm đóng</span>';
+  $('a-stock').innerHTML=v.open?`Kho còn <b>${v.stock.n}</b> đơn · <b>${dots(v.stock.sum)}</b>`+(v.stock.own?` <span class="muted">(kho riêng ${v.stock.own.n} đơn · ${dots(v.stock.own.sum)})</span>`:''):'<span class="pill b">Kho đang tạm đóng</span>';
   $('a-bands').innerHTML=v.stock.bands.map(b=>`<button data-b="${esc(b.t)}" disabled>${esc(b.t)} · ${b.n} đơn</button>`).join('');
   $('take-card').hidden=!v.open;
   const hold=v.mine.filter(x=>x.s==='hold'),done=v.mine.filter(x=>x.s==='done');
@@ -158,26 +165,29 @@ function showAgent(v){V=v;$('v-login').hidden=true;$('v-agent').hidden=false;
   $('m-stats').innerHTML=hold.length?`<div class="stat"><small>${hold.length} đơn</small><b>${dots(sum)}</b></div><div class="stat"><small>Phí${unk?` (${unk} đơn chưa có %)`:''}</small><b>${(Math.round(fee*100)/100).toFixed(2).replace('.',',')}</b></div><div class="stat"><small>Tạm tính bank</small><b>${dots(sum-fee)}</b></div>`:'';
   const was=new Set(sel()),wasD=new Set(selD()),CK=Object.assign({},(v.chk&&v.chk.res)||{},IS_APP?LCK:{});
   const cuoc=c=>{const x=CK[c];if(!x)return'';if(x.wait)return'<span class="pill w">⏳ chờ</span>';if(x.rem===0)return'<span class="pill ok">✅ 0đ</span>';if(x.rem>0)return`<span class="pill b">còn ${dots(x.rem)}</span>`;return`<span class="pill w">${esc(x.st||'lỗi')}</span>`};
-  $('m-tbl').innerHTML=hold.length?'<tr><th></th><th>Mã</th><th style="text-align:right">Số tiền</th><th>Cước</th><th>Còn giữ</th></tr>'+hold.map(x=>{const left=Math.max(0,Math.round((x.t+v.hold*60000-Date.now())/60000));return `<tr><td><input type="checkbox" data-c="${x.code}" style="width:auto"${was.has(x.code)?' checked':''}></td><td>${x.code}</td><td class="n">${dots(x.amount)}</td><td>${cuoc(x.code)}</td><td><span class="pill ${left<10?'b':'ok'}">${left} phút</span></td></tr>`}).join('')+`<tr><td></td><td><b>Tổng</b></td><td class="n"><b>${dots(sum)}</b></td><td></td><td></td></tr>`:'';
+  $('m-tbl').innerHTML=hold.length?'<tr><th></th><th>Mã</th><th style="text-align:right">Số tiền</th><th>Cước</th><th>Còn giữ</th></tr>'+hold.map(x=>{const left=Math.max(0,Math.round((x.t+(x.h||v.hold)*60000-Date.now())/60000));return `<tr><td><input type="checkbox" data-c="${x.code}" style="width:auto"${was.has(x.code)?' checked':''}></td><td>${x.code}${x.src==='o'?' <span class="pill w">kho riêng</span>':''}</td><td class="n">${dots(x.amount)}</td><td>${cuoc(x.code)}</td><td><span class="pill ${left<10?'b':'ok'}">${left} phút</span></td></tr>`}).join('')+`<tr><td></td><td><b>Tổng</b></td><td class="n"><b>${dots(sum)}</b></td><td></td><td></td></tr>`:'';
   ['m-copy','m-done','m-ret','m-fin'].forEach(i=>$(i).disabled=!hold.length);$('m-chk').disabled=!v.mine.length||(IS_APP?CKB:!!(v.chk&&v.chk.pend));
   const ck=v.chk||{};$('m-chkst').innerHTML=IS_APP?(CKB?'⏳ Đang check bằng otpsms của anh/chị…':'🔌 Check cước bằng tài khoản otpsms của anh/chị — lần đầu bấm <b>"Trạm check (otpsms)"</b> ở dưới để tự đăng nhập. Tích đơn rồi bấm "Check cước" (không tích = check tất cả).'):ck.pend?'⏳ Đang chờ trạm check cước…':ck.on?'🟢 Trạm check cước đang mở — tích đơn rồi bấm "Check cước" (không tích = check tất cả).':`⚪ Trạm check cước đang tắt${ck.seen?' (mở lần cuối '+new Date(ck.seen).toLocaleString('vi-VN')+')':''} — anh Sơn mở vào buổi sáng. Vẫn bấm check được, trạm mở sẽ tự chạy.`;
-  $('d-card').hidden=!done.length;$('d-tbl').innerHTML='<tr><th></th><th>Mã</th><th style="text-align:right">Số tiền</th><th>%</th><th>Cước</th></tr>'+done.map(x=>`<tr><td><input type="checkbox" data-c="${x.code}" style="width:auto"${wasD.has(x.code)?' checked':''}></td><td>${x.code}</td><td class="n">${dots(x.amount)}</td><td>${x.p==null?'<span class="pill w">chưa rõ</span>':pct(x.p)}</td><td>${cuoc(x.code)}</td></tr>`).join('');
-  const ds=done.reduce((t,x)=>t+x.amount,0),df=done.reduce((t,x)=>t+x.amount*(x.p==null?0:x.p)/100,0);$('d-stats').innerHTML=done.length?`<div class="stat"><small>${done.length} đơn xong</small><b>${dots(ds)}</b></div><div class="stat"><small>Phí</small><b>${(Math.round(df*100)/100).toFixed(2).replace('.',',')}</b></div><div class="stat"><small>Tiền bank</small><b>${dots(Math.round(ds-df))}</b></div>`:'';
+  $('d-card').hidden=!done.length;$('d-tbl').innerHTML='<tr><th></th><th>Mã</th><th style="text-align:right">Số tiền</th><th>%</th><th>Cước</th></tr>'+done.map(x=>`<tr><td><input type="checkbox" data-c="${x.code}" style="width:auto"${wasD.has(x.code)?' checked':''}></td><td>${x.code}${x.src==='o'?' <span class="pill w">kho riêng</span>':''}</td><td class="n">${dots(x.amount)}</td><td>${x.p==null?(x.src==='o'&&!v.ctv?'—':'<span class="pill w">chưa rõ</span>'):pct(x.p)}</td><td>${cuoc(x.code)}</td></tr>`).join('');
+  const dk=done.filter(sonItem),ds=dk.reduce((t,x)=>t+x.amount,0),df=dk.reduce((t,x)=>t+x.amount*(x.p==null?0:x.p)/100,0);$('d-stats').innerHTML=dk.length?`<div class="stat"><small>${dk.length} đơn xong${dk.length<done.length?' (kho anh Sơn)':''}</small><b>${dots(ds)}</b></div><div class="stat"><small>Phí</small><b>${(Math.round(df*100)/100).toFixed(2).replace('.',',')}</b></div><div class="stat"><small>Tiền bank</small><b>${dots(Math.round(ds-df))}</b></div>`:'';
   clearTimeout(window._cp);if(!IS_APP&&ck.pend)window._cp=setTimeout(async()=>{try{const c2=await call('agentCheckView',PIN);if(c2.pend){V.chk=c2;showAgent(V)}else showAgent(await call('agentInfo',PIN))}catch(e){showAgent(V)}},5000);
   showCtv(v);
   $('t-chips').innerHTML=[1,2,3,5,10,15,20].map(m=>`<button data-v="${m*1e6}" aria-pressed="${num($('t-target').value)===m*1e6}">${m}Tr</button>`).join('');
 }
 /* ---------- CTV (đại lý được chủ kho cho tạo CTV) ---------- */
 let CVD=false;const pc2=n=>n==null?'':String(n).replace('.',',');
-function rowC(t){return `<tr><td><input data-f="name" value="${esc(t.name||'')}" placeholder="Tên CTV" style="min-width:110px"></td><td><input data-f="pin" value="${esc(t.pin||'')}" inputmode="numeric" style="width:80px"></td><td><input data-f="td" value="${pc2(t.td)}" inputmode="decimal" placeholder="1" style="width:60px"></td><td><input data-f="vts" value="${pc2(t.vts)}" inputmode="decimal" placeholder="2" style="width:60px"></td><td><input data-f="min" value="${t.min?dots(t.min):''}" placeholder="200k" style="width:90px"></td><td><input data-f="max" value="${t.max?dots(t.max):''}" placeholder="700k" style="width:90px"></td><td><input type="checkbox" data-f="mix" ${t.mix?'checked':''} style="width:auto"></td><td><input data-f="limit" value="${t.limit?dots(t.limit):''}" style="width:110px"></td><td><input type="checkbox" data-f="on" ${t.on!==false?'checked':''} style="width:auto"></td></tr>`}
-const CVH='<tr><th>Tên CTV</th><th>PIN</th><th>TD %</th><th>VTS %</th><th>Đơn từ</th><th>Đơn đến</th><th>Lấy trộn</th><th>Giữ tối đa (đ)</th><th>Bật</th></tr>';
-function showCtv(v){$('cv-card').hidden=$('co-card').hidden=!v.sub;if(!v.sub)return;
+function rowC(t){return `<tr><td><input data-f="name" value="${esc(t.name||'')}" placeholder="Tên CTV" style="min-width:110px"></td><td><input data-f="pin" value="${esc(t.pin||'')}" inputmode="numeric" style="width:80px"></td><td><input data-f="td" value="${pc2(t.td)}" inputmode="decimal" placeholder="1" style="width:60px"></td><td><input data-f="vts" value="${pc2(t.vts)}" inputmode="decimal" placeholder="2" style="width:60px"></td><td><input data-f="min" value="${t.min?dots(t.min):''}" placeholder="200k" style="width:90px"></td><td><input data-f="max" value="${t.max?dots(t.max):''}" placeholder="700k" style="width:90px"></td><td><input type="checkbox" data-f="mix" ${t.mix?'checked':''} style="width:auto"></td><td><input data-f="limit" value="${t.limit?dots(t.limit):''}" style="width:110px"></td><td><input data-f="hold" value="${t.hold||''}" inputmode="numeric" placeholder="${V?V.hold:60}" style="width:70px"></td><td><input type="checkbox" data-f="on" ${t.on!==false?'checked':''} style="width:auto"></td></tr>`}
+const CVH='<tr><th>Tên CTV</th><th>PIN</th><th>TD %</th><th>VTS %</th><th>Đơn từ</th><th>Đơn đến</th><th>Lấy trộn</th><th>Giữ tối đa (đ)</th><th>Giữ (phút)</th><th>Bật</th></tr>';
+function showCtv(v){$('cv-card').hidden=$('co-card').hidden=$('ow-card').hidden=!v.sub;if(!v.sub)return;
+  if(document.activeElement!==$('ow-link'))$('ow-link').value=v.ownLink||'';$('ow-st').innerHTML=v.ownErr?`<span class="pill b">${esc(v.ownErr)}</span>`:v.ownLink?(v.stock.own?`Kho riêng còn <b>${v.stock.own.n}</b> đơn · <b>${dots(v.stock.own.sum)}</b> (trong mức đơn của anh/chị)`:'Kho riêng đã gắn — hiện không còn đơn trống.'):'Chưa gắn kho riêng.';
   if(!CVD)$('cv-tbl').innerHTML=CVH+((v.ctvs&&v.ctvs.length)?v.ctvs:[{}]).map(rowC).join('');
   const L=v.ctvOrders||[],by={};L.forEach(x=>{(by[x.ctv]=by[x.ctv]||[]).push(x)});
   $('co-sum').innerHTML=Object.keys(by).length?Object.keys(by).map(k=>{const d=by[k].filter(x=>x.s==='done'),h=by[k].filter(x=>x.s==='hold'),sum=d.reduce((t,x)=>t+x.amount,0),fee=d.reduce((t,x)=>t+x.amount*(x.pc==null?0:x.pc)/100,0),unk=d.filter(x=>x.pc==null).length;
-    return `<div class="stat"><button class="btn ghost" data-z="${esc(k)}" style="float:right;padding:4px 10px;font-size:13px">📤 Zalo</button><small><b>${esc(k)}</b> · đang giữ ${h.length} đơn · đã xong ${d.length} đơn${unk?` · ${unk} đơn chưa rõ loại (chưa tính phí)`:''}</small><b>Xong ${dots(sum)} · phí CTV ${dots(fee)} · chuyển CTV ${dots(sum-fee)}</b></div>`}).join(''):'<div class="muted">CTV chưa lấy đơn nào.</div>';
-  $('co-tbl').innerHTML=L.length?'<tr><th>CTV</th><th>Mã</th><th style="text-align:right">Số tiền</th><th>Loại · % CTV</th><th>Trạng thái</th></tr>'+L.map(x=>`<tr><td>${esc(x.ctv)}</td><td>${x.code}</td><td class="n">${dots(x.amount)}</td><td>${esc(x.ty||'chưa rõ')}${x.pc!=null?' '+pct(x.pc):''}</td><td>${x.s==='done'?'<span class="pill ok">đã xong</span>':'<span class="pill w">đang giữ</span>'}</td></tr>`).join(''):''}
+    const nk=by[k].filter(x=>x.src==='o').length;
+    return `<div class="stat"><button class="btn ghost" data-z="${esc(k)}" style="float:right;padding:4px 10px;font-size:13px">📤 Zalo</button><small><b>${esc(k)}</b> · đang giữ ${h.length} đơn · đã xong ${d.length} đơn${nk?` · ${nk} đơn kho riêng`:''}${unk?` · ${unk} đơn chưa rõ loại (chưa tính phí)`:''}</small><b>Xong ${dots(sum)} · phí CTV ${dots(fee)} · chuyển CTV ${dots(sum-fee)}</b></div>`}).join(''):'<div class="muted">CTV chưa lấy đơn nào.</div>';
+  $('co-tbl').innerHTML=L.length?'<tr><th>CTV</th><th>Mã</th><th style="text-align:right">Số tiền</th><th>Loại · % CTV</th><th>Trạng thái</th></tr>'+L.map(x=>`<tr><td>${esc(x.ctv)}</td><td>${x.code}${x.src==='o'?' <span class="pill w">kho riêng</span>':''}</td><td class="n">${dots(x.amount)}</td><td>${esc(x.ty||'chưa rõ')}${x.pc!=null?' '+pct(x.pc):''}</td><td>${x.s==='done'?'<span class="pill ok">đã xong</span>':'<span class="pill w">đang giữ</span>'}</td></tr>`).join(''):''}
 $('co-sum').onclick=e=>{const b=e.target.closest('[data-z]');if(!b)return;const k=b.dataset.z,d=(V.ctvOrders||[]).filter(x=>x.ctv===k&&x.s==='done').map(x=>Object.assign({},x,{p:x.pc}));if(!d.length){alert('CTV này chưa có đơn đã xong');return}sendZalo(bankMsg(`Bank CTV ${k}`,d),'cv-msg')};
+$('ow-save').onclick=async()=>{msg('ow-msg','Đang lưu…','okm');try{const v=await call('agentOwnSave',PIN,$('ow-link').value.trim());showAgent(v);msg('ow-msg',v.ownErr?v.ownErr:'Đã lưu kho riêng.',v.ownErr?'err':'okm')}catch(e){msg('ow-msg',e.message)}};
 $('cv-tbl').addEventListener('input',()=>CVD=true);$('cv-tbl').addEventListener('change',()=>CVD=true);
 $('cv-add').onclick=()=>{CVD=true;$('cv-tbl').insertAdjacentHTML('beforeend',rowC({}))};
 $('cv-save').onclick=async()=>{const list=[...$('cv-tbl').querySelectorAll('tr')].slice(1).map(tr=>{const o={};tr.querySelectorAll('[data-f]').forEach(i=>o[i.dataset.f]=i.type==='checkbox'?i.checked:i.value);return o});
@@ -206,10 +216,11 @@ function bankMsg(title,items){const ps=[...new Set(items.map(x=>x.p==null?'?':St
   const sum=items.reduce((t,x)=>t+x.amount,0),fee=items.reduce((t,x)=>t+x.amount*(x.p==null?0:x.p)/100,0);
   return [title].concat(items.map(x=>`${x.code} ${dots(x.amount)}`+(one?'':` (${x.p==null?'chưa rõ %':pct(x.p)})`)),['',one?`${items.length} đơn (${pct(items[0].p)})`:`${items.length} đơn`,dots(sum),(Math.round(fee*100)/100).toFixed(2).replace('.',','),dots(Math.round(sum-fee))]).join('\n')}
 function sendZalo(t,mid){if(window.Native&&Native.shareZalo)Native.shareZalo(t);else{copy(t);msg(mid,'Đã copy tin — mở Zalo và dán.','okm')}}
+const sonItem=x=>V.ctv||x.src!=='o';   // đại lý: tin bank gửi anh Sơn chỉ gồm đơn kho anh
 const who=()=>V.ctv?`${V.name} (CTV ${V.parent})`:V.name;
 $('m-copy').onclick=()=>{const h=V.mine.filter(x=>x.s==='hold');copy(h.map(x=>x.code+'\t'+dots(x.amount)).join('\n')+'\nTổng\t'+dots(h.reduce((t,x)=>t+x.amount,0)))};
-$('m-zalo').onclick=()=>{const c=sel(),h=V.mine.filter(x=>x.s==='hold'&&(!c.length||c.includes(x.code)));if(!h.length){msg('m-msg','Chưa có đơn để gửi.');return}sendZalo(bankMsg(who()+' · đơn đang làm',h),'m-msg')};
-const doneSel=()=>{const c=selD();return V.mine.filter(x=>x.s==='done'&&(!c.length||c.includes(x.code)))};
+$('m-zalo').onclick=()=>{const c=sel(),h=V.mine.filter(x=>x.s==='hold'&&sonItem(x)&&(!c.length||c.includes(x.code)));if(!h.length){msg('m-msg','Chưa có đơn để gửi.');return}sendZalo(bankMsg(who()+' · đơn đang làm',h),'m-msg')};
+const doneSel=()=>{const c=selD();return V.mine.filter(x=>x.s==='done'&&sonItem(x)&&(!c.length||c.includes(x.code)))};
 $('d-zalo').onclick=()=>{const d=doneSel();if(!d.length)return;sendZalo(bankMsg(who()+' · đơn đã xong',d),'d-msg')};
 $('d-copy').onclick=()=>{const d=doneSel();if(!d.length)return;copy(bankMsg(who()+' · đơn đã xong',d));msg('d-msg','Đã copy.','okm')};
 let armD=0;
