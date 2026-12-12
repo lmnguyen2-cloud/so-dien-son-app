@@ -208,9 +208,9 @@ function view_(a, s, v, r) {
   const c = cfg_(), so = stockO_(v).filter(o => inBand_(a, o.amount)), st = stock_(v).filter(o => inBand_(a, o.amount)).concat(so);
   const bands = [[0, 500000, '≤500K'], [500000, 1000000, '500K–1Tr'], [1000000, 2000000, '1Tr–2Tr'], [2000000, 4000000, '2Tr–4Tr'], [4000000, 1e12, '>4Tr']]
     .map(b => { const x = st.filter(o => o.amount >= b[0] && o.amount < b[1]); return { t: b[2], n: x.length, sum: x.reduce((t, o) => t + o.amount, 0) }; });
-  const rt0 = rates_()[a.d] || {}, rt = a.ctv ? { td: a.own.td, vts: a.own.vts, tiers: [{ from: 0, td: a.own.td, vts: a.own.vts }] } : rt0;
+  const rt0 = (a.ctv ? null : (dayRates_()[a.d] || {})[todayKey_()]) || rates_()[a.d] || {}, rt = a.ctv ? { td: a.own.td, vts: a.own.vts, tiers: [{ from: 0, td: a.own.td, vts: a.own.vts }] } : rt0;
   const sub = !a.ctv && a.sub ? { ownLink: OW_ ? OW_.u : '', ownErr: OW_ && OW_.err ? OW_.err : '', ctvs: (ctvAll_()[a.d] || []), ctvOrders: Object.keys(r).filter(k => r[k].a === a.d && owner_(r[k]) !== a.d).map(k => Object.assign({ code: k, ctv: r[k].cn || String(owner_(r[k])).split('>')[1] }, r[k])).sort((x, y) => (x.ctv > y.ctv ? 1 : x.ctv < y.ctv ? -1 : x.amount - y.amount)) } : {};
-  return Object.assign({ name: a.name || a.d, d: a.d, ctv: !!a.ctv, parent: a.parent || '', sub: !a.ctv && !!a.sub, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, mix: !!a.mix, mixTxt: a.mix ? mixText_(a, rt0) : '', chk: chkView_(a), open: c.open !== false, hold: a.ctv ? (a.hold || a.cap || c.hold || 60) : (a.hold || c.hold || 60), days: dayList_(a),
+  return Object.assign({ name: a.name || a.d, d: a.d, ctv: !!a.ctv, parent: a.parent || '', sub: !a.ctv && !!a.sub, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, mix: !!a.mix, mixTxt: a.mix ? mixText_(a, rt0) : '', chk: chkView_(a), open: c.open !== false, hold: a.ctv ? (a.hold || a.cap || c.hold || 60) : (a.hold || c.hold || 60), days: [],
     stock: { n: st.length, sum: sum_(st), bands, own: so.length ? { n: so.length, sum: sum_(so) } : null }, mine: mine_(r, a), now: Date.now() }, sub);
 }
 function agentInfo(pin) {

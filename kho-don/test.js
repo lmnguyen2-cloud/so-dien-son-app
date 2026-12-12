@@ -148,4 +148,4 @@ env.bang.push(['01/12/2026 08:00','DUCVENUS',2,2,''],['09/12/2026 08:00','DUCVEN
   const oldFirst=got.some(g=>g[0]==='TUNG 14.11.26')&&!got.some(g=>g[0]==='TUNG 15.11.26');console.log('oldFirst',oldFirst);
   const rs=S.res_();const hh=v.picked.map(k=>rs[k].h);const days=S.agentInfo('5678').days;
   console.log('hold',JSON.stringify(hh),JSON.stringify(S.agentInfo('5678').hold),JSON.stringify(days));
-  console.log('DAY',okDay&&hh.every(x=>x===45)&&S.agentInfo('5678').hold===45&&days.length===1&&days[0].d===TK&&days[0].tiers.length===3&&oldFirst?'DAY OK':'DAY FAIL'); }
+  console.log('DAY',okDay&&hh.every(x=>x===45)&&S.agentInfo('5678').hold===45&&S.agentInfo('5678').tiers.length===3&&S.agentInfo('5678').td===1.1&&days.length===0&&oldFirst?'DAY OK':'DAY FAIL'); }
