@@ -63,7 +63,7 @@ input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:
       <div class="seg" id="t-k"><button data-k="0" aria-pressed="true">Bất kỳ</button><button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="10">10</button><button data-k="x">Khác</button></div>
       <input id="t-kx" inputmode="numeric" placeholder="Số đơn" hidden style="margin-top:6px;max-width:140px"></div>
     <div><div class="muted" style="font-weight:600;margin-bottom:4px">Loại đơn</div>
-      <div class="seg" id="t-ty"><button data-t="TD">Tín dụng</button><button data-t="VTS">VTS</button><button data-t="" aria-pressed="true">Chưa rõ</button></div></div>
+      <div class="seg" id="t-ty"><button data-t="TD" aria-pressed="true">Tín dụng</button><button data-t="VTS">VTS</button></div></div>
     <details><summary class="muted">Chọn dải tiền mỗi đơn</summary><div class="row" style="margin-top:8px"><label>Từ<input id="t-min" inputmode="numeric" placeholder="0"></label><label>Đến<input id="t-max" inputmode="numeric" placeholder="0"></label></div></details>
     <button class="btn" id="t-go">Lấy đơn</button>
     <div id="t-msg"></div>
@@ -165,7 +165,7 @@ function msg(id,t,kind){$(id).innerHTML=t?`<div class="msg ${kind||'err'}">${esc
 function copy(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>msg('m-msg','Đã copy.','okm')).catch(()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();msg('m-msg','Đã copy.','okm')})}
 
 /* ---------- Đại lý ---------- */
-let PIN=ls.get('pin'),V=null,K=0,TY='';
+let PIN=ls.get('pin'),V=null,K=0,TY='TD';
 function showAgent(v){V=v;try{showStn()}catch(e){}$('v-login').hidden=true;$('v-agent').hidden=false;
   const kf=n=>n>=1e6?(n/1e6+'tr').replace('.',','):Math.round(n/1e3)+'k',pf=x=>String(x).replace('.',','),one=t=>t.td===t.vts?pf(t.td)+'%':'TD '+pf(t.td)+'% · VTS '+pf(t.vts)+'%';
   $('a-days').innerHTML=(v.days&&v.days.length)?'<b>% theo ngày lấy</b><br>'+v.days.map(d=>d.d+': '+d.tiers.map(t=>(t.from?'từ '+kf(t.from)+' ':'')+one(t)).join('; ')).join('<br>'):'';
