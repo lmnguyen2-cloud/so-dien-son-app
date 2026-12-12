@@ -15,6 +15,11 @@ await p.click('#cv-save');await p.waitForTimeout(400);console.log('save:',await 
 await p.click('#logout');await p.fill('#pin','7777');await p.click('#go-login');await p.waitForTimeout(400);
 console.log('ctv:',await p.$eval('#a-name',e=>e.innerText),'|',await p.$eval('#a-rate',e=>e.innerText.replace(/\n/g,' ')),'| cv card',await p.isVisible('#cv-card'));
 await p.fill('#t-target','1500000');await p.click('#t-ty button[data-t="VTS"]');await p.click('#t-go');await p.waitForTimeout(400);await p.click('#m-done');await p.click('#m-done');await p.waitForTimeout(300);
+console.log('kh card visible',await p.isVisible('#kh-card'));
+await p.fill('#kh-name','Chị Hoa');await p.fill('#kh-pct','2,5');await p.waitForTimeout(150);
+const khT=await p.$eval('#kh-txt',e=>e.value),khS=await p.$eval('#kh-sum',e=>e.innerText.replace(/\n/g,' '));console.log('kh text:',JSON.stringify(khT),'|',khS);
+console.log('KH',/^Chị Hoa/.test(khT)&&/2,5%/.test(khT)&&khT.split('\n').length>=6?'KH OK':'KH FAIL');
+await p.fill('#kh-pct','');await p.waitForTimeout(100);console.log('kh cleared',JSON.stringify(await p.$eval('#kh-txt',e=>e.value)));
 await p.click('#logout');await p.fill('#pin','1234');await p.click('#go-login');await p.waitForTimeout(400);
 console.log('parent sees:',await p.$eval('#co-sum',e=>e.innerText.replace(/\n/g,' ')));
 await p.screenshot({path:'/tmp/claude-0/-home-claude/992f125e-aea2-5b81-9770-06b404fba358/scratchpad/ctv.png',fullPage:true});

@@ -85,6 +85,16 @@ input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:
     <div class="muted">Tích chọn đơn để gửi riêng (không tích = gửi tất cả).</div>
     <div id="d-msg"></div>
   </div>
+  <div class="card" id="kh-card" hidden>
+    <h2>💬 Tính tiền gửi khách của tôi</h2>
+    <div class="muted">Nhập % của anh/chị tính cho khách. Tin bên dưới tính theo các đơn đã xong (tích chọn ở bảng trên, không tích = tất cả). Chỉ để soạn tin gửi khách, không đổi % với anh Sơn.</div>
+    <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><input id="kh-name" placeholder="Tên khách (không bắt buộc)" style="flex:1;min-width:140px"><input id="kh-pct" inputmode="decimal" placeholder="% tính khách, vd 2,5" style="width:130px"></div>
+    <div class="stats" id="kh-sum"></div>
+    <textarea id="kh-txt" rows="9" style="width:100%;font-family:var(--mono);font-size:14px" placeholder="Nhập % để xem tin gửi khách"></textarea>
+    <div class="btns"><button class="btn" id="kh-zalo">📤 Gửi Zalo khách</button><button class="btn ghost" id="kh-copy">Copy tin</button></div>
+    <div id="kh-msg"></div>
+  </div>
+
   <div class="card" id="st-card" hidden>
     <h2>⚡ Trạm check trên web (otpsms)</h2>
     <p class="muted" style="margin:0 0 8px">Dùng khi anh/chị mở Kho đơn bằng trình duyệt (iPhone, máy tính) và muốn check cước bằng tài khoản otpsms của chính mình. Làm 1 lần:</p>
@@ -149,7 +159,7 @@ input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:
   </div>
   <button class="link" id="to-agent">Về trang đại lý</button>
 </div>
-<div class="appver">Kho Đơn · bản 1.9</div><button class="link" id="to-admin">Chủ kho: quản lý</button>
+<div class="appver">Kho Đơn · bản 2.0</div><button class="link" id="to-admin">Chủ kho: quản lý</button>
 </div>
 
 <script>
@@ -183,7 +193,7 @@ function showAgent(v){V=v;try{showStn()}catch(e){}$('v-login').hidden=true;$('v-
   $('m-tbl').innerHTML=hold.length?'<tr><th></th><th>Mã</th><th style="text-align:right">Số tiền</th><th>Cước</th><th>Còn giữ</th></tr>'+hold.map(x=>{const left=Math.max(0,Math.round((x.t+(x.h||v.hold)*60000-Date.now())/60000));return `<tr><td><input type="checkbox" data-c="${x.code}" style="width:auto"${was.has(x.code)?' checked':''}></td><td>${x.code}${x.src==='o'?' <span class="pill w">kho riêng</span>':''}</td><td class="n">${dots(x.amount)}</td><td>${cuoc(x.code)}</td><td><span class="pill ${left<10?'b':'ok'}">${left} phút</span></td></tr>`}).join('')+`<tr><td></td><td><b>Tổng</b></td><td class="n"><b>${dots(sum)}</b></td><td></td><td></td></tr>`:'';
   ['m-copy','m-done','m-ret','m-fin'].forEach(i=>$(i).disabled=!hold.length);$('m-chk').disabled=!v.mine.length||(IS_APP?CKB:!!(v.chk&&v.chk.pend));
   const ck=v.chk||{};$('m-chkst').innerHTML=IS_APP?(CKB?'⏳ Đang check bằng otpsms của anh/chị…':'🔌 Check cước bằng tài khoản otpsms của anh/chị — lần đầu bấm <b>"Trạm check (otpsms)"</b> ở dưới để tự đăng nhập. Tích đơn rồi bấm "Check cước" (không tích = check tất cả).'):ck.pend?'⏳ Đang chờ trạm check cước…':ck.on?(ck.own?'🟢 Trạm của anh/chị đang mở — tích đơn rồi bấm "Check cước" (không tích = check tất cả).':'🟢 Trạm check cước đang mở — tích đơn rồi bấm "Check cước" (không tích = check tất cả).'):`⚪ Trạm check cước đang tắt${ck.seen?' (mở lần cuối '+new Date(ck.seen).toLocaleString('vi-VN')+')':''} — mở trạm của anh/chị trên otpsms (thẻ "⚡ Trạm check trên web" bên dưới) hoặc chờ anh Sơn mở trạm. Vẫn bấm check được, trạm mở sẽ tự chạy.`;
-  $('d-card').hidden=!done.length;$('d-tbl').innerHTML='<tr><th></th><th>Mã</th><th style="text-align:right">Số tiền</th><th>%</th><th>Cước</th></tr>'+done.map(x=>`<tr><td><input type="checkbox" data-c="${x.code}" style="width:auto"${wasD.has(x.code)?' checked':''}></td><td>${x.code}${x.src==='o'?' <span class="pill w">kho riêng</span>':''}</td><td class="n">${dots(x.amount)}</td><td>${x.p==null?(x.src==='o'&&!v.ctv?'—':'<span class="pill w">chưa rõ</span>'):pct(x.p)}</td><td>${cuoc(x.code)}</td></tr>`).join('');
+  $('d-card').hidden=!done.length;setTimeout(()=>khCalc(false),0);$('d-tbl').innerHTML='<tr><th></th><th>Mã</th><th style="text-align:right">Số tiền</th><th>%</th><th>Cước</th></tr>'+done.map(x=>`<tr><td><input type="checkbox" data-c="${x.code}" style="width:auto"${wasD.has(x.code)?' checked':''}></td><td>${x.code}${x.src==='o'?' <span class="pill w">kho riêng</span>':''}</td><td class="n">${dots(x.amount)}</td><td>${x.p==null?(x.src==='o'&&!v.ctv?'—':'<span class="pill w">chưa rõ</span>'):pct(x.p)}</td><td>${cuoc(x.code)}</td></tr>`).join('');
   const dk=done.filter(sonItem),ds=dk.reduce((t,x)=>t+x.amount,0),df=dk.reduce((t,x)=>t+x.amount*(x.p==null?0:x.p)/100,0);$('d-stats').innerHTML=dk.length?`<div class="stat"><small>${dk.length} đơn xong${dk.length<done.length?' (kho anh Sơn)':''}</small><b>${dots(ds)}</b></div><div class="stat"><small>Phí</small><b>${(Math.round(df*100)/100).toFixed(2).replace('.',',')}</b></div><div class="stat"><small>Tiền bank</small><b>${dots(Math.round(ds-df))}</b></div>`:'';
   clearTimeout(window._cp);if(!IS_APP&&ck.pend)window._cp=setTimeout(async()=>{try{const c2=await call('agentCheckView',PIN);if(c2.pend){V.chk=c2;showAgent(V)}else showAgent(await call('agentInfo',PIN))}catch(e){showAgent(V)}},5000);
   showCtv(v);
@@ -236,6 +246,19 @@ const who=()=>V.ctv?`${V.name} (CTV ${V.parent})`:V.name;
 $('m-copy').onclick=()=>{const h=V.mine.filter(x=>x.s==='hold');copy(h.map(x=>x.code+'\t'+dots(x.amount)).join('\n')+'\nTổng\t'+dots(h.reduce((t,x)=>t+x.amount,0)))};
 $('m-zalo').onclick=()=>{const c=sel(),h=V.mine.filter(x=>x.s==='hold'&&sonItem(x)&&(!c.length||c.includes(x.code)));if(!h.length){msg('m-msg','Chưa có đơn để gửi.');return}sendZalo(bankMsg(who()+' · đơn đang làm',h),'m-msg')};
 const doneSel=()=>{const c=selD();return V.mine.filter(x=>x.s==='done'&&sonItem(x)&&(!c.length||c.includes(x.code)))};
+/* tính tiền gửi khách của đại lý/CTV: % riêng, chỉ để soạn tin, không đổi % với anh Sơn */
+const khItems=()=>{const c=selD();return V.mine.filter(x=>x.s==='done'&&(!c.length||c.includes(x.code)))};
+const khPct=()=>{const n=parseFloat(String($('kh-pct').value).replace('%','').replace(',','.'));return isNaN(n)||n<0||n>100?null:n};
+function khCalc(keep){if(!V||!$('kh-card'))return;const it=khItems(),p=khPct();$('kh-card').hidden=!V.mine.some(x=>x.s==='done');
+  if(!it.length||p==null){$('kh-sum').innerHTML=it.length?'':'';if(!keep)$('kh-txt').value='';$('kh-sum').textContent=p==null?'Nhập % để tính.':'';return}
+  const sum=it.reduce((t,x)=>t+x.amount,0),fee=Math.round(sum*p)/100,net=Math.round(sum-fee*1);
+  $('kh-sum').innerHTML=`<div class="stat"><small>${it.length} đơn · Tổng</small><b>${dots(sum)}</b></div><div class="stat"><small>Phí ${pct(p)}</small><b>${(Math.round(sum*p)/100).toFixed(2).replace('.',',')}</b></div><div class="stat"><small>Còn chuyển</small><b>${dots(net)}</b></div>`;
+  if(!keep)$('kh-txt').value=bankMsg($('kh-name').value.trim()||'Đơn đã xong',it.map(x=>Object.assign({},x,{p:p})))}
+['kh-name','kh-pct'].forEach(id=>$(id).addEventListener('input',()=>{if(id==='kh-pct')ls.set('khpct',$('kh-pct').value);khCalc(false)}));
+$('d-tbl').addEventListener('change',()=>khCalc(false));
+$('kh-zalo').onclick=()=>{const t=$('kh-txt').value.trim();if(!t){msg('kh-msg','Nhập % trước đã.');return}sendZalo(t,'kh-msg')};
+$('kh-copy').onclick=()=>{const t=$('kh-txt').value.trim();if(!t){msg('kh-msg','Nhập % trước đã.');return}copy(t);msg('kh-msg','Đã copy.','okm')};
+$('kh-pct').value=ls.get('khpct')||'';
 $('d-zalo').onclick=()=>{const d=doneSel();if(!d.length)return;sendZalo(bankMsg(who()+' · đơn đã xong',d),'d-msg')};
 $('d-copy').onclick=()=>{const d=doneSel();if(!d.length)return;copy(bankMsg(who()+' · đơn đã xong',d));msg('d-msg','Đã copy.','okm')};
 const KHO_EXEC='https://script.google.com/macros/s/AKfycbx493omj2WjKgbBqoDZY9snFKDjuiZB2epM4It4zZuHrSVbjWafgc2DSWj3tIa--GVS/exec';
