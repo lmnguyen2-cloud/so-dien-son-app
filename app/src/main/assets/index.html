@@ -86,7 +86,7 @@ body.kb .brand,body.kb #nhap-warn{display:none!important}
 
 <div class="wrap">
 <header>
-  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.13</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
+  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.14</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
   <nav role="tablist">
     <button role="tab" data-tab="lo" aria-selected="false" id="t-lo">Nhận lô</button>
     <button role="tab" data-tab="bank" aria-selected="true" id="t-bank">Bank khách</button>
@@ -1361,6 +1361,8 @@ function kdCall(a,data){const url=(store.get('kd_url','')||KD_URL_DEFAULT).trim(
   const done=(st,body)=>{let j;try{j=JSON.parse(body)}catch(e){throw new Error(st?'Kho đơn báo lỗi '+st+' (đã cập nhật bản mới Kho đơn chưa?)':'Không gọi được Kho đơn')}if(!j.ok)throw new Error(j.err||'Lỗi');return j};
   if(window.Native&&Native.http)return new Promise(res=>{const id=String(++G.seq);G.pend[id]=res;Native.http(id,'GET',url,'','')}).then(r=>done(r.status,r.body));
   return fetch(url).then(r=>r.text().then(t=>done(r.status,t)))}
+/* anh check ở app Sổ → báo Kho đơn để đơn của đại lý/CTV tự hiện Hết cước (cần đã nhập mã quản lý Kho đơn ở Trạm check) */
+async function kdNote(R){try{if(window.__sdsTarget==='kd')return;const key=($('kd-key').value||'').trim();if(!key)return;const rows=(R.rows||[]).filter(r=>r&&r.code&&r.rem!=null&&!isNaN(+r.rem)).map(r=>({code:String(r.code).toUpperCase(),rem:+r.rem}));for(let i=0;i<rows.length;i+=80)await kdCall('chkNote',{rows:rows.slice(i,i+80)})}catch(e){}}
 function kdLog(t){const d=new Date();KD.log.unshift(`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')} ${t}`);KD.log.length=Math.min(KD.log.length,30);$('kd-log').hidden=false;$('kd-log').textContent=KD.log.join('\n')}
 function kdBtn(){$('kd-on').textContent=KD.on?'■ Tắt trạm':'▶ Bật trạm';$('kd-on').className=KD.on?'btn ghost':'btn';try{window.Native&&Native.keepOn&&Native.keepOn(KD.on)}catch(e){}}
 const kdOther=()=>{const T=window.__sdsTarget;return T&&T!=='kd'};
@@ -1382,7 +1384,7 @@ $('kd-on').onclick=async()=>{if(KD.on){KD.on=false;clearTimeout(KD.t);kdBtn();$(
   $('kd-note').textContent='Đang kết nối Kho đơn…';try{await kdCall('ping')}catch(e){$('kd-note').textContent='Không bật được: '+e.message;return}
   KD.on=true;kdBtn();kdLog('Bật trạm');kdTick()};
 window.__sdsProgress=t=>{const T=window.__sdsTarget;if(T==='kd'){$('kd-note').textContent='Đang check cho Kho đơn: '+t;return}$(T==='loc'?'f-note':T==='bank'?'bs-note':T==='thu'?'th-note':'l-chknote').textContent=t};
-window.__sdsDone=async R=>{if(window.__sdsTarget==='kd'){window.__sdsTarget='';kdDone(R);return}if(window.__sdsTarget==='loerr'){window.__sdsTarget='';loErrDone(R);return}if(window.__sdsTarget==='bank'){window.__sdsTarget='';bankChkDone(R);return}if(window.__sdsTarget==='loc'){window.__sdsTarget='';locChkDone(R);return}if(window.__sdsTarget==='thu'){window.__sdsTarget='';thChkDone(R);return}$('l-check').disabled=false;const m={};(R.rows||[]).forEach(r=>m[r.code]=r);window._chk=m;
+window.__sdsDone=async R=>{kdNote(R);if(window.__sdsTarget==='kd'){window.__sdsTarget='';kdDone(R);return}if(window.__sdsTarget==='loerr'){window.__sdsTarget='';loErrDone(R);return}if(window.__sdsTarget==='bank'){window.__sdsTarget='';bankChkDone(R);return}if(window.__sdsTarget==='loc'){window.__sdsTarget='';locChkDone(R);return}if(window.__sdsTarget==='thu'){window.__sdsTarget='';thChkDone(R);return}$('l-check').disabled=false;const m={};(R.rows||[]).forEach(r=>m[r.code]=r);window._chk=m;
   $('l-chknote').textContent=R.stop?R.stop:`Check xong ${R.rows.length} mã.`;
   try{if(BR.url){const j=await api({action:'check',codes:R.rows.map(r=>r.code)});const d={};Object.entries(j.found||{}).forEach(([c,a])=>{d[c]={row:a[0].row,amount:a[0].amount,d:a[0].d,lot:''}});window._dup=d;$('l-chknote').textContent+=' Đã dò trùng với sổ tháng.'}}catch(e){$('l-chknote').textContent+=' (Chưa dò trùng được với sổ: '+e.message+')'}
   renderLo()};

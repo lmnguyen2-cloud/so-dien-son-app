@@ -149,3 +149,9 @@ env.bang.push(['01/12/2026 08:00','DUCVENUS',2,2,''],['09/12/2026 08:00','DUCVEN
   const rs=S.res_();const hh=v.picked.map(k=>rs[k].h);const days=S.agentInfo('5678').days;
   console.log('hold',JSON.stringify(hh),JSON.stringify(S.agentInfo('5678').hold),JSON.stringify(days));
   console.log('DAY',okDay&&hh.every(x=>x===45)&&S.agentInfo('5678').hold===45&&S.agentInfo('5678').tiers.length===3&&S.agentInfo('5678').td===1.1&&days.length===0&&oldFirst?'DAY OK':'DAY FAIL'); }
+// anh check ở app Sổ → Hết cước hiện cho đại lý
+{ const v=S.agentTake('5678',{target:600000,k:0,ty:'TD'});const code=v.picked[0];
+  const r1=S.doGet({parameter:{q:JSON.stringify({a:'chkNote',key:KEY,rows:[{code:code,rem:0},{code:'PB99999999999',rem:0}]})}});
+  const o=JSON.parse(r1.t);const x=S.agentInfo('5678').chk.res[code];
+  const r2=S.doGet({parameter:{q:JSON.stringify({a:'chkNote',key:'sai',rows:[{code:code,rem:5}]})}});
+  console.log('CKNOTE',o.ok&&o.n===1&&x&&x.rem===0&&x.st==='Hết cước'&&JSON.parse(r2.t).ok===false?'CKNOTE OK':'CKNOTE FAIL',JSON.stringify(o),JSON.stringify(x)); }

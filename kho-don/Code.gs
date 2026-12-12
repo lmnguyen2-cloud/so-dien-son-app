@@ -278,6 +278,7 @@ function chk_() { return JSON.parse(P.getProperty('chk') || '{"q":[],"seen":0}')
 function saveChk_(c) { const now = Date.now(); c.q = c.q.filter(x => now - x.t < 6 * 3600e3).slice(-80); P.setProperty('chk', JSON.stringify(c)); }
 function chkView_(a) { const c = chk_(), res = {}; let pend = false;
   c.q.filter(x => x.a === a.uid).sort((x, y) => x.t - y.t).forEach(x => { if (x.st !== 'done') { pend = true; x.codes.forEach(k => res[k] = { wait: 1 }); } else Object.keys(x.rows || {}).forEach(k => res[k] = Object.assign({ t: x.dt }, x.rows[k])); });
+  const rr = res_(); Object.keys(rr).forEach(k => { const x = rr[k]; if (owner_(x) !== a.uid || x.cr == null) return; if (!res[k] || (res[k].t || 0) < (x.ct || 0)) res[k] = { t: x.ct, rem: x.cr, st: x.cr === 0 ? 'Hết cước' : 'Còn cước', by: 'son' }; });
   return { on: Date.now() - (c.seen || 0) < 90000 || Date.now() - ((c.sa || {})[a.uid] || 0) < 90000, own: Date.now() - ((c.sa || {})[a.uid] || 0) < 90000, seen: c.seen || 0, pend: pend, res: res }; }
 function agentCheck(pin, codes) {
   const a = agentByPin_(pin), lock = LockService.getScriptLock(); lock.waitLock(30000);
@@ -316,6 +317,10 @@ function api_(b) {
     if (b.a === 'chkPush') { const x = c.q.find(y => y.id === b.id); if (!x) return { gone: true };
       const rows = {}; (b.rows || []).forEach(o => { const k = String(o.code || '').trim().toUpperCase(); if (x.codes.indexOf(k) >= 0) rows[k] = { rem: o.rem == null ? null : +o.rem, st: String(o.st || '').slice(0, 60) }; });
       x.rows = rows; x.st = 'done'; x.dt = now; c.seen = now; saveChk_(c); return { n: Object.keys(rows).length }; }
+    if (b.a === 'chkNote') { // anh check ở app Sổ → ghi kết quả cho các đơn đang có trên Kho đơn
+      const r = res_(); let n = 0;
+      (b.rows || []).forEach(o => { const k = String(o.code || '').trim().toUpperCase(); if (!r[k] || o.rem == null) return; const v = +o.rem; if (isNaN(v)) return; r[k].cr = v; r[k].ct = now; n++; });
+      if (n) saveRes_(r); return { n: n }; }
     if (b.a === 'ping') { c.seen = now; saveChk_(c); return {}; }
     throw new Error('Lệnh không hợp lệ');
   } finally { lock.releaseLock(); }
