@@ -45,12 +45,12 @@ function rates_() { const s = book_().getSheetByName('Bang %'), o = {}; if (!s |
 function parseDayCell_(x) { const t = String(x == null ? '' : x).trim(); if (!t) return null;
   const pc = z => { const n = parseFloat(String(z).replace('%', '').replace(',', '.')); return isNaN(n) ? null : n; };
   const isAmt = z => /^\d+(?:[.,]\d+)?(?:k|tr|triệu|trieu|m)$/i.test(z) || /^\d{4,}(?:\.\d{3})*$/.test(z), tiers = [];
-  t.split(/[;|]/).forEach(part => { part = part.trim(); if (!part) return; let from = 0, rate = part; const m = part.match(/^(\S+)\s+(.+)$/); if (m && isAmt(m[1])) { from = amt_(m[1]); rate = m[2]; }
+  t.split(/[;|]/).reduce((L, p) => L.concat(p.split(/\s+(?=\d+(?:[.,]\d+)?(?:k|tr|triệu|trieu|m)(?:\s|$))/i)), []).forEach(part => { part = part.trim(); if (!part || isAmt(part)) return; let from = 0, rate = part; const m = part.match(/^(\S+)\s+(.+)$/); if (m && isAmt(m[1])) { from = amt_(m[1]); rate = m[2]; }
     const ab = rate.split('/'), td = pc(ab[0]), vts = ab.length > 1 ? pc(ab[1]) : td; if (td == null && vts == null) return; tiers.push({ from: from, td: td, vts: vts }); });
   if (!tiers.length) return null; tiers.sort((a, b) => a.from - b.from); return { tiers: tiers, td: tiers[0].td, vts: tiers[0].vts }; }
 function dayRates_() { const s = book_().getSheetByName('% theo ngay'), o = {}; if (!s || s.getLastRow() < 2) return o;
   const v = s.getDataRange().getDisplayValues(), cols = {};
-  (v[0] || []).forEach((h, j) => { const m = String(h).match(/^\s*(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*$/); if (m && j > 0) cols[j] = (+m[1]) + '/' + (+m[2]); });
+  (v[0] || []).forEach((h, j) => { const m = String(h).match(/^\s*(\d{1,2})\s*[\/.\-]\s*(\d{1,2})(?:\s*[\/.\-]\s*\d{2,4})?\s*$/), d1 = String(h).match(/^\s*(\d{1,2})\s*$/); if (j > 0) { if (m) cols[j] = (+m[1]) + '/' + (+m[2]); else if (d1) cols[j] = (+d1[1]) + '/' + todayKey_().split('/')[1]; } });
   for (let i = 1; i < v.length; i++) { const k = norm_(v[i][0]); if (!k) continue; Object.keys(cols).forEach(j => { const t = parseDayCell_(v[i][j]); if (t) (o[k] = o[k] || {})[cols[j]] = t; }); }
   return o; }
 const todayKey_ = () => { const p = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'dd/MM').split('/'); return (+p[0]) + '/' + (+p[1]); };

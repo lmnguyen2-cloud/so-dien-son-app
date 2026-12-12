@@ -140,12 +140,12 @@ env.bang.push(['01/12/2026 08:00','DUCVENUS',2,2,''],['09/12/2026 08:00','DUCVEN
   const L='TUNG 14.11.26';[250000,260000,450000,470000].forEach((m,i)=>env.rows.splice(env.rows.length-1,0,[L,'PB1107008'+String(i).padStart(4,'0'),m,'','','','','']));
   const L2='TUNG 15.11.26';env.rows.splice(env.rows.length-1,0,[L2,'PB110700850001',300000,'','','','','']);
   env.bang.push(['10/12/2026 09:00','DUCVENUS',1,1,0]);
-  const nd=new Date(),TK=nd.getDate()+'/'+(nd.getMonth()+1);env.ngay[0][1]=TK;env.ngay[0][2]='1/1';
-  env.ngay.push(['DUCVENUS','1,10%','','','']); env.ngay[1][1]='1,1; 400k 1,4/1,6';
+  const nd=new Date(),TK=nd.getDate()+'/'+(nd.getMonth()+1);env.ngay[0][1]=String(nd.getDate());env.ngay[0][2]='1/1';
+  env.ngay.push(['DUCVENUS','1,10%','','','']); env.ngay[1][1]='1,1; 400k 1,4/1,6 900k 1,6/1,8; 2tr';
   const v=S.agentTake('5678',{target:1430000,k:0,ty:'TD'});
   const got=env.rows.filter(r=>v.picked.includes(r[1])).map(r=>[r[0],r[2],r[8]]);console.log('day',JSON.stringify(got));
   const okDay=got.length>0&&got.every(g=>g[1]>=400000?g[2]==='TD 1,4%':g[2]==='TD 1,1%');
   const oldFirst=got.some(g=>g[0]==='TUNG 14.11.26')&&!got.some(g=>g[0]==='TUNG 15.11.26');console.log('oldFirst',oldFirst);
   const rs=S.res_();const hh=v.picked.map(k=>rs[k].h);const days=S.agentInfo('5678').days;
   console.log('hold',JSON.stringify(hh),JSON.stringify(S.agentInfo('5678').hold),JSON.stringify(days));
-  console.log('DAY',okDay&&hh.every(x=>x===45)&&S.agentInfo('5678').hold===45&&days.length===1&&days[0].d===TK&&oldFirst?'DAY OK':'DAY FAIL'); }
+  console.log('DAY',okDay&&hh.every(x=>x===45)&&S.agentInfo('5678').hold===45&&days.length===1&&days[0].d===TK&&days[0].tiers.length===3&&oldFirst?'DAY OK':'DAY FAIL'); }
