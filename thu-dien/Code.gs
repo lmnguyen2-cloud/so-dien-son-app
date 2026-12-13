@@ -399,3 +399,20 @@ const API = {
     });
   }
 };
+
+// ---------- sao lưu hằng đêm ----------
+// Chép sổ "Thu tại nhà" thành 1 bản trong thư mục Drive "Sao luu Thu Dien", giữ 14 bản mới nhất.
+function backupDaily() {
+  const b = book_(), name = 'Thu tai nha ' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH-mm');
+  const it = DriveApp.getFoldersByName('Sao luu Thu Dien'), fo = it.hasNext() ? it.next() : DriveApp.createFolder('Sao luu Thu Dien');
+  DriveApp.getFileById(b.getId()).makeCopy(name, fo);
+  const fs = []; const files = fo.getFiles(); while (files.hasNext()) { const f = files.next(); fs.push({ f, t: f.getDateCreated().getTime() }); }
+  fs.sort((a, c) => c.t - a.t); fs.slice(14).forEach(x => x.f.setTrashed(true));
+  return name;
+}
+// chạy 1 lần để đặt trình kích hoạt sao lưu mỗi đêm (~2 giờ sáng)
+function backupSetup() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'backupDaily').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('backupDaily').timeBased().everyDays(1).atHour(2).inTimezone(TZ).create();
+  Logger.log('Đã đặt sao lưu mỗi đêm; bản đầu: ' + backupDaily());
+}
