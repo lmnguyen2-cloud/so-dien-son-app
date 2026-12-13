@@ -1,6 +1,6 @@
 const fs=require('fs');const env=require(require('path').join(__dirname,'mock'))();
 const src=fs.readFileSync(require('path').join(__dirname,'Code.gs'),'utf8');
-const f=new Function(...Object.keys(env).filter(k=>!['rows','props'].includes(k)),src+';return {adminSave,adminDelete,adminInfo,agentInfo,agentTake,agentDone,agentReturn,agentFinish,agentCheck,agentCheckView,agentStationPull,agentStationPush,agentCtvSave,agentOwnSave,doGet,adminRelease,expire_,cfg_,res_,saveRes_};');
+const f=new Function(...Object.keys(env).filter(k=>!['rows','props'].includes(k)),src+';return {adminSave,adminDelete,adminInfo,agentInfo,agentTake,agentDone,agentReturn,agentFinish,agentCheck,agentCheckView,agentStationPull,agentStationPush,agentCtvSave,agentOwnSave,agentUndoDone,adminLock,adminUnlock,doGet,adminRelease,expire_,cfg_,res_,saveRes_};');
 const S=f(...Object.keys(env).filter(k=>!['rows','props'].includes(k)).map(k=>env[k]));
 const KEY='doi-ma-quan-ly';
 console.log(S.adminSave(KEY,{sheet:'https://docs.google.com/spreadsheets/d/1fvuQYbjy_IAXPupJg8Ss6RTfRZZbIgGQY8js3q4kEJI/edit',hold:60,open:true,agents:[{name:'Phúc',d:'phuc',pin:'1234',rate:'2',limit:'5.000.000'},{name:'Đức Venus',d:'Đức Venus',pin:'5678',rate:'1,2'}]}).cfg.agents);
@@ -155,3 +155,21 @@ env.bang.push(['01/12/2026 08:00','DUCVENUS',2,2,''],['09/12/2026 08:00','DUCVEN
   const o=JSON.parse(r1.t);const x=S.agentInfo('5678').chk.res[code];
   const r2=S.doGet({parameter:{q:JSON.stringify({a:'chkNote',key:'sai',rows:[{code:code,rem:5}]})}});
   console.log('CKNOTE',o.ok&&o.n===1&&x&&x.rem===0&&x.st==='Hết cước'&&JSON.parse(r2.t).ok===false?'CKNOTE OK':'CKNOTE FAIL',JSON.stringify(o),JSON.stringify(x)); }
+
+// HOÀN TÁC xong (≤10 phút) + KHÓA mã
+{ ['PB11070070001','PB11070070002','PB11070070003','PB11070070004'].forEach((c,i)=>env.rows.push(['HUY 1.12.26',c,300000+i*1000,'','','','','']));
+  const v=S.agentTake('5678',{target:600000,k:0,ty:'TD'});const code=v.picked[0];
+  const d=S.agentDone('5678',[code]);const J1=env.rows.find(r=>r[1]===code)[9];
+  const u=S.agentUndoDone('5678',[code]);const x=u.mine.find(y=>y.code===code),J2=env.rows.find(r=>r[1]===code)[9],D2=env.rows.find(r=>r[1]===code)[3];
+  const ok1=/^KD xong/.test(J1)&&x&&x.s==='hold'&&J2===''&&D2==='DUCVENUS'&&u.undone===1&&u.undoMs===600000;
+  // quá 10 phút
+  S.agentDone('5678',[code]);const r=S.res_();r[code].t=Date.now()-11*60000;S.saveRes_(r);let e1='';try{S.agentUndoDone('5678',[code])}catch(e){e1=e.message}
+  // anh Sơn đã lấy (cột D đổi) → không hoàn tác
+  const r2=S.res_();r2[code].t=Date.now();S.saveRes_(r2);env.rows.find(q=>q[1]===code)[3]='KHACHX';let e2='';try{S.agentUndoDone('5678',[code])}catch(e){e2=e.message}
+  console.log('UNDO',ok1&&/Quá 10 phút/.test(e1)&&/Anh Sơn đã lấy/.test(e2)?'UNDO OK':'UNDO FAIL',J1,'|',e1,'|',e2);
+  // khóa mã
+  const free=env.rows.filter(r=>/^PB/.test(r[1])&&+r[2]>0&&!r[3]&&!String(r[7]||'').trim()).slice(0,2);const c0=free[0][1],c1=free[1][1].slice(-5);
+  const L=S.adminLock(KEY,[c0,c1,'12345678','KHACHX'.length?code:'' ]);
+  const H=env.rows.filter(r=>/^KHOA /.test(String(r[7]||''))).map(r=>r[1]);const inStock=S.agentInfo('5678').stock.n;
+  const U=S.adminUnlock(KEY,[c0]);const H2=env.rows.filter(r=>/^KHOA /.test(String(r[7]||''))).length;
+  console.log('LOCK',L.lockOk.length===2&&H.length===2&&L.lockBad.length===2&&L.locked.length===2&&U.locked.length===1&&H2===1?'LOCK OK':'LOCK FAIL',JSON.stringify(L.lockBad)); }

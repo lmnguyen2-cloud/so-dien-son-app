@@ -12,8 +12,8 @@ function saveCfg_(c) { P.setProperty('cfg', JSON.stringify(c)); }
 function res_() { return JSON.parse(P.getProperty('res') || '{}'); }
 function saveRes_(r) { P.setProperty('res', JSON.stringify(r)); }
 
-const APP_FNS = ['agentInfo', 'agentTake', 'agentDone', 'agentReturn', 'agentFinish', 'agentCheck', 'agentCheckView', 'agentStationPull', 'agentStationPush', 'agentCtvSave', 'agentOwnSave'];
-const appFn_ = n => ({ agentInfo, agentTake, agentDone, agentReturn, agentFinish, agentCheck, agentCheckView, agentStationPull, agentStationPush, agentCtvSave, agentOwnSave })[n];
+const APP_FNS = ['agentInfo', 'agentTake', 'agentDone', 'agentReturn', 'agentFinish', 'agentUndoDone', 'agentCheck', 'agentCheckView', 'agentStationPull', 'agentStationPush', 'agentCtvSave', 'agentOwnSave'];
+const appFn_ = n => ({ agentInfo, agentTake, agentDone, agentReturn, agentFinish, agentUndoDone, agentCheck, agentCheckView, agentStationPull, agentStationPush, agentCtvSave, agentOwnSave })[n];
 function doGet(e) {
   if (e && e.parameter && e.parameter.q) { let out;   // API JSON cho app Sổ (trạm check) — cần mã quản lý
     try { const b = JSON.parse(e.parameter.q);
@@ -211,7 +211,7 @@ function view_(a, s, v, r) {
   const rt0 = (a.ctv ? null : (dayRates_()[a.d] || {})[todayKey_()]) || rates_()[a.d] || {}, rt = a.ctv ? { td: a.own.td, vts: a.own.vts, tiers: [{ from: 0, td: a.own.td, vts: a.own.vts }] } : rt0;
   const sub = !a.ctv && a.sub ? { ownLink: OW_ ? OW_.u : '', ownErr: OW_ && OW_.err ? OW_.err : '', ctvs: (ctvAll_()[a.d] || []), ctvOrders: Object.keys(r).filter(k => r[k].a === a.d && owner_(r[k]) !== a.d).map(k => Object.assign({ code: k, ctv: r[k].cn || String(owner_(r[k])).split('>')[1] }, r[k])).sort((x, y) => (x.ctv > y.ctv ? 1 : x.ctv < y.ctv ? -1 : x.amount - y.amount)) } : {};
   return Object.assign({ name: a.name || a.d, d: a.d, ctv: !!a.ctv, parent: a.parent || '', sub: !a.ctv && !!a.sub, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, mix: !!a.mix, mixTxt: a.mix ? mixText_(a, rt0) : '', chk: chkView_(a), open: c.open !== false, hold: a.ctv ? (a.hold || a.cap || c.hold || 60) : (a.hold || c.hold || 60), days: [],
-    stock: { n: st.length, sum: sum_(st), bands, own: so.length ? { n: so.length, sum: sum_(so) } : null }, mine: mine_(r, a), now: Date.now() }, sub);
+    stock: { n: st.length, sum: sum_(st), bands, own: so.length ? { n: so.length, sum: sum_(so) } : null }, mine: mine_(r, a), now: Date.now(), undoMs: UNDO_MS }, sub);
 }
 function agentInfo(pin) {
   const a = agentByPin_(pin), { s, v, r } = load_(a);
@@ -271,6 +271,22 @@ function agentFinish(pin, codes) {
   try { const { s, v, r } = load_(a), want = (codes || []).map(c => String(c).trim().toUpperCase());
     const rest = Object.keys(r).filter(c => owner_(r[c]) === a.uid && r[c].s === 'hold' && want.indexOf(c) < 0);
     doneImpl_(a, s, v, r, want); retImpl_(a, s, v, r, rest); saveRes_(r); return Object.assign(view_(a, s, v, r), { returned: rest.length });
+  } finally { lock.releaseLock(); }
+}
+// hoàn tác "báo xong" trong 10 phút (bấm nhầm): trả về trạng thái đang giữ, xóa "KD xong" ở cột J. Anh Sơn đã lấy đơn đó rồi (cột D đổi) thì không hoàn tác được.
+const UNDO_MS = 10 * 60000;
+function agentUndoDone(pin, codes) {
+  const a = agentByPin_(pin), lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try { const { s, v, r } = load_(a), now = Date.now(); let n = 0, late = 0, taken = 0;
+    (codes || []).map(c => String(c).trim().toUpperCase()).forEach(c => { const x = r[c]; if (!x || owner_(x) !== a.uid || x.s !== 'done') return;
+      if (now - (x.t || 0) > UNDO_MS) { late++; return; }
+      const own = x.src === 'o', S2 = own ? (OW_ && OW_.s ? OW_ : null) : { s, v }; if (!S2) return;
+      const i = S2.v.findIndex(row => String(row[1]).trim().toUpperCase() === c);
+      if (!own && (i < 0 || String(S2.v[i][3]).trim().toUpperCase() !== a.d)) { taken++; return; }
+      if (i >= 0) { const j = S2.s.getRange(i + 1, 10); if (/^KD xong/.test(String(j.getValue()))) j.setValue(''); }
+      x.s = 'hold'; x.t = now; n++; });
+    if (!n) throw new Error(late ? 'Quá 10 phút, không hoàn tác được nữa — liên hệ anh Sơn.' : taken ? 'Anh Sơn đã lấy đơn này rồi, không hoàn tác được.' : 'Không có đơn nào để hoàn tác.');
+    saveRes_(r); return Object.assign(view_(a, s, v, r), { undone: n });
   } finally { lock.releaseLock(); }
 }
 // ---------- Trạm check cước: app Sổ của anh (đã đăng nhập otpsms) kéo yêu cầu về check rồi gửi kết quả ----------
@@ -366,7 +382,8 @@ function admin_(key) { if (key !== MA_QUAN_LY) { Utilities.sleep(800); throw new
 function adminInfo(key) {
   admin_(key); const c = cfg_(); let name = '', r = res_(), st = null;
   try { const b = book_(); name = b.getName(); const s = b.getSheets()[0], v = readAll_(s); r = expire_(s, v); const x = stock_(v); st = { n: x.length, sum: x.reduce((t, o) => t + o.amount, 0) }; } catch (e) { name = 'Lỗi: ' + e.message; }
-  return { cfg: c, sheetName: name, stock: st, res: Object.keys(r).filter(k => r[k].src !== 'o').map(k => Object.assign({ code: k }, r[k])).sort((a, b) => b.t - a.t), now: Date.now() };
+  let locked = []; try { const s2 = sheet_(), v2 = readAll_(s2); locked = v2.filter(r => /^KHOA /.test(String(r[7] || ''))).map(r => ({ code: String(r[1]).trim().toUpperCase(), amount: +r[2] || 0, at: String(r[7]).slice(5) })); } catch (e) { }
+  return { cfg: c, sheetName: name, stock: st, locked, res: Object.keys(r).filter(k => r[k].src !== 'o').map(k => Object.assign({ code: k }, r[k])).sort((a, b) => b.t - a.t), now: Date.now() };
 }
 function adminSave(key, c) {
   admin_(key);
@@ -393,5 +410,25 @@ function adminRelease(key, codes) {
   try { const s = sheet_(), v = readAll_(s), r = res_();
     (codes || []).forEach(c => { const x = r[c]; if (!x || x.src === 'o') return; if (x.s === 'hold') { const i = v.findIndex(row => String(row[1]).trim().toUpperCase() === c); if (i >= 0 && String(v[i][3]).trim().toUpperCase() === x.a) clearDI_(s, i); } delete r[c]; });
     saveRes_(r); return adminInfo(key);
+  } finally { lock.releaseLock(); }
+}
+
+// khóa mã khỏi kho: ghi "KHOA dd/MM HH:mm" vào cột H (kho bỏ dòng có H). Chỉ khóa mã còn trống (D, H trống). Nhập mã đầy đủ hoặc 5 số cuối.
+function adminLock(key, codes) {
+  admin_(key); const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try { const s = sheet_(), v = readAll_(s), tag = 'KHOA ' + Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'dd/MM HH:mm'), ok = [], bad = [];
+    const want = Array.from(new Set((codes || []).map(c => String(c).replace(/[^0-9A-Za-z]/g, '').toUpperCase()).filter(Boolean)));
+    want.forEach(w => { const hit = []; v.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (/^[A-Z]{2}\d{8,}/.test(c) && (c === w || (w.length >= 4 && w.length < c.length && c.endsWith(w)))) hit.push(i); });
+      if (!hit.length) { bad.push(w + ' (không có trong sổ)'); return; } if (hit.length > 1) { bad.push(w + ' (trùng ' + hit.length + ' mã, nhập đầy đủ hơn)'); return; }
+      const i = hit[0], r = v[i]; if (String(r[3]).trim()) { bad.push(String(r[1]).trim() + ' (đã có tên ở cột D)'); return; } if (String(r[7] == null ? '' : r[7]).trim()) { bad.push(String(r[1]).trim() + ' (cột H đã có: ' + String(r[7]).trim() + ')'); return; }
+      s.getRange(i + 1, 8).setValue(tag); v[i][7] = tag; ok.push(String(r[1]).trim().toUpperCase()); });
+    return Object.assign(adminInfo(key), { lockOk: ok, lockBad: bad });
+  } finally { lock.releaseLock(); }
+}
+function adminUnlock(key, codes) {
+  admin_(key); const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try { const s = sheet_(), v = readAll_(s), set = new Set((codes || []).map(c => String(c).trim().toUpperCase()));
+    v.forEach((r, i) => { const c = String(r[1]).trim().toUpperCase(); if (set.has(c) && /^KHOA /.test(String(r[7] || ''))) s.getRange(i + 1, 8).setValue(''); });
+    return adminInfo(key);
   } finally { lock.releaseLock(); }
 }

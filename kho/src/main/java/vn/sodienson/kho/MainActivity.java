@@ -126,6 +126,13 @@ public class MainActivity extends Activity {
         runCheck(codesJson);
       });
     }
+    @JavascriptInterface public void schedule(String id, double when, String title, String text) {
+      runOnUiThread(() -> {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{ "android.permission.POST_NOTIFICATIONS" }, 7);
+        AlarmReceiver.schedule(MainActivity.this, id, (long) when, title, text);
+      });
+    }
+    @JavascriptInterface public void unschedule(String id) { AlarmReceiver.cancel(MainActivity.this, id); }
     @JavascriptInterface public void openTram() { runOnUiThread(() -> { loadOtp(); show(false); }); }
     @JavascriptInterface public void progress(String t) { toKho("__sdsProgress", JSONObject.quote(t)); }
     @JavascriptInterface public void done(String json) { toKho("__sdsDone", json); }
