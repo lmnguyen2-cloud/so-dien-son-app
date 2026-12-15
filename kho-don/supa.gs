@@ -173,7 +173,8 @@ function supaBell_(uids) {
 
 // Trạm cần biết token của mình. Hàm này cho app Sổ / trang đại lý hỏi.
 // Trả cả URL và publishable key để trạm tự nối Realtime.
-const SUPA_PUBLISHABLE = 'sb_publishable_dlZNSkoiPizd72IJdx7nNg_B4XAvM-C';
+// Key này đọc từ Thuộc tính của tập lệnh nếu có, để lúc xoay key không phải sửa code.
+const SUPA_PUBLISHABLE = P.getProperty('SUPA_PUBLISHABLE') || 'sb_publishable_MYo7zZYEerknEZCQdwh40Q__pije6-L';
 function bellInfo_(uid) {
   if (!supaBell_on_()) return null;
   return { url: SUPA_URL, key: SUPA_PUBLISHABLE, token: bellToken_(uid) };
