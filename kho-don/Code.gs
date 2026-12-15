@@ -210,7 +210,8 @@ function view_(a, s, v, r) {
     .map(b => { const x = st.filter(o => o.amount >= b[0] && o.amount < b[1]); return { t: b[2], n: x.length, sum: x.reduce((t, o) => t + o.amount, 0) }; });
   const rt0 = (a.ctv ? null : (dayRates_()[a.d] || {})[todayKey_()]) || rates_()[a.d] || {}, rt = a.ctv ? { td: a.own.td, vts: a.own.vts, tiers: [{ from: 0, td: a.own.td, vts: a.own.vts }] } : rt0;
   const sub = !a.ctv && a.sub ? { ownLink: OW_ ? OW_.u : '', ownErr: OW_ && OW_.err ? OW_.err : '', ctvs: (ctvAll_()[a.d] || []), ctvOrders: Object.keys(r).filter(k => r[k].a === a.d && owner_(r[k]) !== a.d).map(k => Object.assign({ code: k, ctv: r[k].cn || String(owner_(r[k])).split('>')[1] }, r[k])).sort((x, y) => (x.ctv > y.ctv ? 1 : x.ctv < y.ctv ? -1 : x.amount - y.amount)) } : {};
-  return Object.assign({ name: a.name || a.d, d: a.d, ctv: !!a.ctv, parent: a.parent || '', sub: !a.ctv && !!a.sub, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, mix: !!a.mix, mixTxt: a.mix ? mixText_(a, rt0) : '', chk: chkView_(a), open: c.open !== false, hold: a.ctv ? (a.hold || a.cap || c.hold || 60) : (a.hold || c.hold || 60), days: [],
+  const bell_ = (typeof bellInfo_ === 'function' ? bellInfo_(a.uid) : null);
+  return Object.assign({ bell: bell_, name: a.name || a.d, d: a.d, ctv: !!a.ctv, parent: a.parent || '', sub: !a.ctv && !!a.sub, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, mix: !!a.mix, mixTxt: a.mix ? mixText_(a, rt0) : '', chk: chkView_(a), open: c.open !== false, hold: a.ctv ? (a.hold || a.cap || c.hold || 60) : (a.hold || c.hold || 60), days: [],
     stock: { n: st.length, sum: sum_(st), bands, own: so.length ? { n: so.length, sum: sum_(so) } : null }, mine: mine_(r, a), now: Date.now(), undoMs: UNDO_MS }, sub);
 }
 function agentInfo(pin) {
@@ -298,12 +299,17 @@ function chkView_(a) { const c = chk_(), res = {}; let pend = false;
   return { on: Date.now() - (c.seen || 0) < 90000 || Date.now() - ((c.sa || {})[a.uid] || 0) < 90000, own: Date.now() - ((c.sa || {})[a.uid] || 0) < 90000, seen: c.seen || 0, pend: pend, res: res }; }
 function agentCheck(pin, codes) {
   const a = agentByPin_(pin), lock = LockService.getScriptLock(); lock.waitLock(30000);
+  let out;
   try { const r = res_(), want = (codes || []).map(c => String(c).trim().toUpperCase()).filter(c => r[c] && owner_(r[c]) === a.uid).slice(0, 60);
     if (!want.length) throw new Error('Chọn đơn của anh/chị để check cước');
     const c = chk_(); if (c.q.some(x => x.a === a.uid && x.st !== 'done')) throw new Error('Đang có lượt check chờ trạm, đợi xong rồi check tiếp');
     c.q.push({ id: Utilities.getUuid().slice(0, 8), a: a.uid, codes: want, t: Date.now(), st: 'wait' }); saveChk_(c);
-    return chkView_(a);
+    out = chkView_(a);
   } finally { lock.releaseLock(); }
+  // Chuông Realtime: báo trạm riêng của người này + trạm anh Sơn. Ai nhận việc
+  // vẫn do chkPull / agentStationPull quyết định như cũ. Chuông hỏng thì thôi.
+  try { if (typeof supaBell_ === 'function') supaBell_([a.uid, 'son']); } catch (e) {}
+  return out;
 }
 function agentCheckView(pin) { return chkView_(agentByPin_(pin)); }
 // Trạm của chính đại lý/CTV trên web: bookmarklet chạy trong trang otpsms (đã tự đăng nhập), kéo yêu cầu của riêng mình về check rồi gửi kết quả
@@ -315,7 +321,8 @@ function agentStationPull(pin) {
   try { const c = chk_(), now = Date.now(); c.sa = c.sa || {}; c.sa[a.uid] = now;
     const x = c.q.find(y => y.a === a.uid && (y.st === 'wait' || (y.st === 'run' && now - y.rt > 5 * 60000)));
     if (x) { x.st = 'run'; x.rt = now; } saveChk_(c);
-    return x ? { id: x.id, codes: x.codes, name: a.name || a.d } : { name: a.name || a.d };
+    const bl = (typeof bellInfo_ === 'function' ? bellInfo_(a.uid) : null);
+    return x ? { id: x.id, codes: x.codes, name: a.name || a.d, bell: bl } : { name: a.name || a.d, bell: bl };
   } finally { lock.releaseLock(); }
 }
 function agentStationPush(pin, id, rows) {
@@ -337,6 +344,7 @@ function api_(b) {
       const r = res_(); let n = 0;
       (b.rows || []).forEach(o => { const k = String(o.code || '').trim().toUpperCase(); if (!r[k] || o.rem == null) return; const v = +o.rem; if (isNaN(v)) return; r[k].cr = v; r[k].ct = now; n++; });
       if (n) saveRes_(r); return { n: n }; }
+    if (b.a === 'bell') { return { bell: (typeof bellInfo_ === 'function' ? bellInfo_('son') : null) }; }  // chuông Realtime cho trạm anh
     if (b.a === 'ping') { c.seen = now; saveChk_(c); return {}; }
     throw new Error('Lệnh không hợp lệ');
   } finally { lock.releaseLock(); }

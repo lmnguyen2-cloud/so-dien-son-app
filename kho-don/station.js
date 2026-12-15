@@ -27,10 +27,30 @@ async function job(r){
   say('⚠ Không gửi được kết quả — kiểm tra mạng, trạm sẽ thử lại.',true)}
 async function tick(){if(!ON||busy)return;busy=true;
   try{var r=await api('agentStationPull',[PIN]);
+    if(r.bell)bellStart(r.bell);
     var n=box.querySelector('[data-n]');if(r.name)n.textContent='· '+r.name;
     if(r.id)await job(r);else if(!r.busy&&/^(🟢|Đang kết nối|⚠ Không|⏹)/.test(st.textContent))say('🟢 Trạm đang mở — chờ yêu cầu check…')}
   catch(e){say('⚠ '+(e.message||'Không kết nối được Kho đơn'),true)}
   busy=false}
+/* ===== Chuông: hỏi Supabase cho nhanh, có việc mới gọi Apps Script ===== */
+var BELL=null,bellId=0,bellTm=null,bellBad=0;
+async function bellPoll(){
+  if(!ON||!BELL)return;
+  try{
+    var u=BELL.url+'/rest/v1/kho_bell?select=id&kind=eq.check&token=eq.'+encodeURIComponent(BELL.token)
+         +(bellId?'&id=gt.'+bellId:'&order=id.desc&limit=1');
+    var r=await fetch(u,{headers:{apikey:BELL.key}});
+    if(!r.ok)throw new Error('bell '+r.status);
+    var a=await r.json();bellBad=0;
+    if(a.length){var mx=a.reduce(function(m,x){return x.id>m?x.id:m},0);
+      var first=!bellId;bellId=mx;if(!first)tick();}       // lần đầu chỉ ghi mốc, không chạy
+  }catch(e){ if(++bellBad>=5){BELL=null;clearInterval(bellTm);bellTm=null;say('Chuông lỗi — quay về nhịp cũ 8 giây.',true);} }
+}
+function bellStart(b){
+  if(!b||!b.url||!b.key||!b.token||bellTm)return;
+  BELL=b;bellId=0;bellPoll();bellTm=setInterval(bellPoll,2000);
+  clearInterval(tm);tm=setInterval(tick,60000);           // vẫn giữ nhịp chậm làm lưới an toàn
+}
 window.__khoStn={show:function(){box&&(box.style.display='block')}};
 ui();tick();tm=setInterval(tick,8000);
 })();

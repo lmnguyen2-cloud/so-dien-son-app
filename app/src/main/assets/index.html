@@ -86,7 +86,7 @@ body.kb .brand,body.kb #nhap-warn{display:none!important}
 
 <div class="wrap">
 <header>
-  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.14</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
+  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.15</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
   <nav role="tablist">
     <button role="tab" data-tab="lo" aria-selected="false" id="t-lo">Nhận lô</button>
     <button role="tab" data-tab="bank" aria-selected="true" id="t-bank">Bank khách</button>
@@ -1354,7 +1354,25 @@ window.__sdsServers=list=>{const s=$('l-sv'),cur=store.get('lo_draft',{}).sv||''
 $('l-svload').onclick=()=>{if(HAS_NATIVE)Native.askServers();else $('l-chknote').textContent='Chọn server chỉ có trong app Android. Bản web: dùng Trạm check trên otpsms (tab Check cước).'};
 /* ===== Trạm check cho Kho đơn ===== */
 const KD_URL_DEFAULT='https://script.google.com/macros/s/AKfycbx493omj2WjKgbBqoDZY9snFKDjuiZB2epM4It4zZuHrSVbjWafgc2DSWj3tIa--GVS/exec';
-const KD={on:false,busy:null,t:0,n:0,log:[]};
+const KD={on:false,busy:null,t:0,n:0,log:[],bell:null,bellId:0,bellTm:0,bellBad:0};
+/* Chuông Realtime: Supabase chỉ báo "có việc", trạm vẫn gọi chkPull để nhận việc như cũ. */
+async function kdBellPoll(){
+  if(!KD.on||!KD.bell){return}
+  try{
+    const b=KD.bell,u=b.url+'/rest/v1/kho_bell?select=id&kind=eq.check&token=eq.'+encodeURIComponent(b.token)
+      +(KD.bellId?'&id=gt.'+KD.bellId:'&order=id.desc&limit=1');
+    const r=await fetch(u,{headers:{apikey:b.key}});
+    if(!r.ok)throw new Error('bell '+r.status);
+    const a=await r.json();KD.bellBad=0;
+    if(a.length){const mx=a.reduce((m,x)=>x.id>m?x.id:m,0),first=!KD.bellId;KD.bellId=mx;
+      if(!first&&!KD.busy){clearTimeout(KD.t);KD.t=setTimeout(kdTick,0)}}
+  }catch(e){ if(++KD.bellBad>=5){KD.bell=null;clearInterval(KD.bellTm);KD.bellTm=0;kdLog('Chuông lỗi — quay về nhịp cũ 15 giây.')} }
+}
+function kdBellStart(b){
+  if(!b||!b.url||!b.key||!b.token||KD.bellTm)return;
+  KD.bell=b;KD.bellId=0;kdBellPoll();KD.bellTm=setInterval(kdBellPoll,2000);kdLog('Chuông Realtime: bật');
+}
+function kdBellStop(){if(KD.bellTm){clearInterval(KD.bellTm);KD.bellTm=0}KD.bell=null;KD.bellId=0}
 $('kd-key').value=store.get('kd_key','');$('kd-url').value=store.get('kd_url','');
 ['kd-key','kd-url'].forEach(id=>$(id).addEventListener('change',()=>store.set(id.replace('-','_'),$(id).value.trim())));
 function kdCall(a,data){const url=(store.get('kd_url','')||KD_URL_DEFAULT).trim()+'?q='+encodeURIComponent(JSON.stringify(Object.assign({a,key:$('kd-key').value.trim()},data||{})));
@@ -1373,15 +1391,16 @@ async function kdTick(){if(!KD.on)return;clearTimeout(KD.t);
       if(q.length){const x=q[0];KD.busy={id:x.id,a:x.a,codes:x.codes,at:Date.now(),rest:q.slice(1)};window.__sdsTarget='kd';$('kd-note').textContent=`Đang check ${x.codes.length} mã cho ${x.a}…`;Native.check(JSON.stringify(x.codes),$('l-sv').value||'')}
       else $('kd-note').textContent=`🟢 Trạm bật — chờ khách bấm Check cước. Đã check ${KD.n} lượt.`}}
   catch(e){$('kd-note').textContent='⚠ '+e.message+' — thử lại sau 30 giây.';KD.t=setTimeout(kdTick,30000);return}
-  KD.t=setTimeout(kdTick,KD.busy?5000:15000)}
+  KD.t=setTimeout(kdTick,KD.busy?5000:(KD.bell?60000:15000))}
 window.kdDone=async R=>{const b=KD.busy;KD.busy=null;if(!b)return;const rows=(R.rows||[]).map(r=>({code:r.code,rem:r.rem,st:r.st||''}));
   try{let er;for(let i=0;i<4;i++){try{await kdCall('chkPush',{id:b.id,rows});er=null;break}catch(e){er=e;$('kd-note').textContent=`Gửi kết quả cho ${b.a} chưa được, thử lại (${i+1}/4)…`;await new Promise(r=>setTimeout(r,4000))}}if(er)throw er;KD.n++;const z=rows.filter(r=>r.rem===0).length,c=rows.filter(r=>r.rem>0).length,e=rows.filter(r=>r.rem==null).length;kdLog(`${b.a}: ${rows.length} mã · 0đ ${z} · còn ${c}${e?' · lỗi '+e:''}${R.stop?' · '+R.stop:''}`)}
   catch(err){kdLog(`Không gửi được kết quả cho ${b.a}: ${err.message}`)}
   if(KD.on){clearTimeout(KD.t);KD.t=setTimeout(kdTick,500)}};
-$('kd-on').onclick=async()=>{if(KD.on){KD.on=false;clearTimeout(KD.t);kdBtn();$('kd-note').textContent='Trạm đang tắt.';return}
+$('kd-on').onclick=async()=>{if(KD.on){KD.on=false;clearTimeout(KD.t);kdBellStop();kdBtn();$('kd-note').textContent='Trạm đang tắt.';return}
   if(!HAS_NATIVE){$('kd-note').textContent='Trạm check chỉ chạy trên app Android (cần otpsms đăng nhập trong app).';return}
   if(!$('kd-key').value.trim()){toast('Nhập mã quản lý Kho đơn');return}store.set('kd_key',$('kd-key').value.trim());
   $('kd-note').textContent='Đang kết nối Kho đơn…';try{await kdCall('ping')}catch(e){$('kd-note').textContent='Không bật được: '+e.message;return}
+  try{const jb=await kdCall('bell');if(jb&&jb.bell)kdBellStart(jb.bell)}catch(e){}
   KD.on=true;kdBtn();kdLog('Bật trạm');kdTick()};
 window.__sdsProgress=t=>{const T=window.__sdsTarget;if(T==='kd'){$('kd-note').textContent='Đang check cho Kho đơn: '+t;return}$(T==='loc'?'f-note':T==='bank'?'bs-note':T==='thu'?'th-note':'l-chknote').textContent=t};
 window.__sdsDone=async R=>{kdNote(R);if(window.__sdsTarget==='kd'){window.__sdsTarget='';kdDone(R);return}if(window.__sdsTarget==='loerr'){window.__sdsTarget='';loErrDone(R);return}if(window.__sdsTarget==='bank'){window.__sdsTarget='';bankChkDone(R);return}if(window.__sdsTarget==='loc'){window.__sdsTarget='';locChkDone(R);return}if(window.__sdsTarget==='thu'){window.__sdsTarget='';thChkDone(R);return}$('l-check').disabled=false;const m={};(R.rows||[]).forEach(r=>m[r.code]=r);window._chk=m;

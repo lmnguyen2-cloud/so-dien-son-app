@@ -1,0 +1,189 @@
+// ===== SUPABASE — cầu nối cho Kho đơn (bước 1) =====
+// Dán file này vào dự án Apps Script "Kho đơn Điện Sơn" (thêm file mới tên `supa`).
+// Secret key KHÔNG nằm trong file này — đọc từ Script Properties `SUPA_SECRET`.
+// Cài: Cài đặt dự án › Thuộc tính của tập lệnh › SUPA_SECRET = sb_secret_…
+
+const SUPA_URL = 'https://mlakwipalnrhdkunrbjg.supabase.co';
+
+function supaKey_() {
+  const k = P.getProperty('SUPA_SECRET');
+  if (!k) throw new Error('Chưa cài SUPA_SECRET trong Thuộc tính của tập lệnh');
+  return k;
+}
+
+// Bật/tắt dùng Supabase. Chưa đặt = tắt → mọi thứ chạy y như cũ.
+function supaOn_() { return P.getProperty('SUPA_ON') === '1'; }
+
+function supa_(method, path, body, extraHeaders) {
+  const k = supaKey_();
+  const h = Object.assign({
+    apikey: k,
+    Authorization: 'Bearer ' + k,
+    'Content-Type': 'application/json'
+  }, extraHeaders || {});
+  const res = UrlFetchApp.fetch(SUPA_URL + '/rest/v1/' + path, {
+    method: method,
+    headers: h,
+    payload: body == null ? undefined : JSON.stringify(body),
+    muteHttpExceptions: true
+  });
+  const code = res.getResponseCode(), txt = res.getContentText();
+  if (code < 200 || code >= 300) throw new Error('Supabase ' + code + ': ' + txt.slice(0, 300));
+  return txt ? JSON.parse(txt) : null;
+}
+
+const supaGet_  = (path)       => supa_('get', path);
+const supaDel_  = (path)       => supa_('delete', path, null, { Prefer: 'return=minimal' });
+// Ghi đè theo khóa chính (insert hoặc update)
+const supaUp_   = (table, rows) => rows.length
+  ? supa_('post', table, rows, { Prefer: 'resolution=merge-duplicates,return=minimal' })
+  : null;
+
+// ---------- map giữa tên trường Code.gs và tên cột Supabase ----------
+const num_  = x => (x === '' || x == null ? null : +x);
+
+function agentRow_(a, ownLink) {
+  return {
+    d: a.d, name: a.name || null, pin: String(a.pin),
+    enabled: a.on !== false,
+    rate: num_(a.rate), max_hold: num_(a.limit),
+    amt_min: num_(a.min), amt_max: num_(a.max),
+    mix: !!a.mix, sub: !!a.sub,
+    hold_min: num_(a.hold),
+    own_sheet: ownLink || null
+  };
+}
+function ctvRow_(d, t) {
+  return {
+    agent_d: d, name: t.name, k: t.k || norm_(t.name), pin: String(t.pin),
+    td: num_(t.td), vts: num_(t.vts),
+    amt_min: num_(t.min), amt_max: num_(t.max),
+    mix: !!t.mix, max_hold: num_(t.limit), hold_min: num_(t.hold),
+    enabled: t.on !== false
+  };
+}
+
+// ============================================================
+// 1) THỬ KẾT NỐI — chạy hàm này trước tiên
+// ============================================================
+function supaTest() {
+  const out = [];
+  try {
+    supaKey_();
+    out.push('✓ Đã thấy SUPA_SECRET');
+  } catch (e) { Logger.log('✗ ' + e.message); return; }
+
+  ['kho_config', 'kho_agents', 'kho_ctv', 'kho_orders', 'kho_check_queue'].forEach(t => {
+    try { const r = supaGet_(t + '?select=*&limit=1'); out.push('✓ ' + t + ' — ' + r.length + ' dòng mẫu'); }
+    catch (e) { out.push('✗ ' + t + ' — ' + e.message); }
+  });
+  Logger.log(out.join('\n'));
+}
+
+// ============================================================
+// 2) SAO LƯU property hiện tại ra Drive (chạy TRƯỚC khi chuyển)
+// ============================================================
+function supaBackup() {
+  const all = P.getProperties();
+  const name = 'kho-don-properties-' + Utilities.formatDate(new Date(), 'GMT+7', 'yyyyMMdd-HHmm') + '.json';
+  const keep = {};
+  Object.keys(all).forEach(k => { if (k !== 'SUPA_SECRET') keep[k] = all[k]; });  // không sao lưu key
+  const f = DriveApp.createFile(name, JSON.stringify(keep, null, 2), MimeType.PLAIN_TEXT);
+  Logger.log('Đã lưu ' + name + '\n' + f.getUrl() + '\n(' + Object.keys(keep).join(', ') + ')');
+}
+
+// ============================================================
+// 3) ĐẨY cfg / ctv / own lên Supabase (chạy sau khi đã sao lưu)
+//    Không xóa property nào — chạy lại nhiều lần được.
+// ============================================================
+function supaPushCfg() {
+  const c = cfg_(), ctv = ctvAll_(), own = ownAll_();
+
+  supaUp_('kho_config', [{ id: 1, sheet_link: c.sheet || null, hold: c.hold || 60, open: c.open !== false }]);
+
+  const agents = (c.agents || []).filter(a => a && a.d);
+  supaUp_('kho_agents', agents.map(a => agentRow_(a, own[a.d])));
+
+  // CTV: xóa sạch rồi ghi lại, vì `ctv` là mảng thay toàn bộ mỗi lần lưu
+  supaDel_('kho_ctv?id=gt.0');
+  const rows = [];
+  Object.keys(ctv).forEach(d => (ctv[d] || []).forEach(t => { if (t && t.pin) rows.push(ctvRow_(d, t)); }));
+  supaUp_('kho_ctv', rows);
+
+  Logger.log('Đã đẩy: ' + agents.length + ' đại lý · ' + rows.length + ' CTV · ' +
+             Object.keys(own).length + ' kho riêng');
+}
+
+// ============================================================
+// 4) ĐỌC NGƯỢC để đối chiếu
+// ============================================================
+function supaCheckCfg() {
+  const c = cfg_(), ctv = ctvAll_();
+  const nA = (c.agents || []).filter(a => a && a.d).length;
+  let nC = 0; Object.keys(ctv).forEach(d => nC += (ctv[d] || []).length);
+
+  const sA = supaGet_('kho_agents?select=d,pin,enabled'), sC = supaGet_('kho_ctv?select=agent_d,k,pin');
+  const miss = (c.agents || []).filter(a => a && a.d && !sA.find(x => x.d === a.d)).map(a => a.d);
+
+  Logger.log([
+    'Apps Script : ' + nA + ' đại lý · ' + nC + ' CTV',
+    'Supabase    : ' + sA.length + ' đại lý · ' + sC.length + ' CTV',
+    miss.length ? '✗ Thiếu trên Supabase: ' + miss.join(', ') : '✓ Khớp đủ đại lý'
+  ].join('\n'));
+}
+
+// ============================================================
+// 5) CHUÔNG BÁO cho trạm check (bước 2)
+//    Supabase chỉ nhận một dòng "có việc rồi": token + giờ.
+//    Không có mã hóa đơn, không có tên ai trong đó.
+//    Trạm nghe chuông rồi vẫn gọi chkPull / agentStationPull
+//    của Apps Script như cũ — luật giành việc không đổi.
+// ============================================================
+
+// Bật/tắt riêng cho chuông. Chưa đặt = tắt → mọi thứ chạy y như cũ.
+function supaBell_on_() { return P.getProperty('SUPA_BELL') === '1'; }
+
+// Muối để băm uid thành token. Tự sinh lần đầu, sau đó giữ nguyên.
+function bellSalt_() {
+  let s = P.getProperty('SUPA_BELL_SALT');
+  if (!s) { s = Utilities.getUuid(); P.setProperty('SUPA_BELL_SALT', s); }
+  return s;
+}
+
+// uid ('DUCVENUS', 'DUCVENUS>QUYNH', hoặc 'son') → token 16 ký tự.
+// Băm một chiều: ai nhặt được token cũng không suy ra được là ai.
+function bellToken_(uid) {
+  const b = Utilities.computeHmacSha256Signature(String(uid), bellSalt_());
+  return b.map(x => ('0' + (x & 0xff).toString(16)).slice(-2)).join('').slice(0, 16);
+}
+
+// Rung chuông cho một hoặc nhiều trạm. Lỗi thì nuốt — chuông hỏng
+// không được phép làm hỏng lượt check của đại lý.
+function supaBell_(uids) {
+  if (!supaBell_on_()) return;
+  const rows = (uids || []).filter(Boolean).map(u => ({ token: bellToken_(u), kind: 'check' }));
+  if (!rows.length) return;
+  supaUp_('kho_bell', rows);
+  // dọn chuông cũ hơn 1 giờ cho bảng khỏi phình
+  try {
+    const cut = new Date(Date.now() - 3600000).toISOString();
+    supaDel_('kho_bell?created_at=lt.' + encodeURIComponent(cut));
+  } catch (e) {}
+}
+
+// Trạm cần biết token của mình. Hàm này cho app Sổ / trang đại lý hỏi.
+// Trả cả URL và publishable key để trạm tự nối Realtime.
+const SUPA_PUBLISHABLE = 'sb_publishable_dlZNSkoiPizd72IJdx7nNg_B4XAvM-C';
+function bellInfo_(uid) {
+  if (!supaBell_on_()) return null;
+  return { url: SUPA_URL, key: SUPA_PUBLISHABLE, token: bellToken_(uid) };
+}
+
+// Chạy tay để xem token của anh (trạm app Sổ) — dán vào app nếu cần.
+function supaBellTest() {
+  if (!supaBell_on_()) { Logger.log('SUPA_BELL chưa bật (đặt = 1 trong Thuộc tính của tập lệnh)'); return; }
+  supaBell_(['son']);
+  const t = bellToken_('son');
+  const r = supaGet_('kho_bell?select=id,token,created_at&token=eq.' + t + '&order=id.desc&limit=3');
+  Logger.log('token trạm anh: ' + t + '\nchuông vừa ghi: ' + JSON.stringify(r));
+}
