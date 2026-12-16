@@ -44,12 +44,11 @@ async function bellPoll(){
     var a=await r.json();bellBad=0;
     if(a.length){var mx=a.reduce(function(m,x){return x.id>m?x.id:m},0);
       var first=!bellId;bellId=mx;if(!first)tick();}       // lần đầu chỉ ghi mốc, không chạy
-  }catch(e){ if(++bellBad>=5){BELL=null;clearInterval(bellTm);bellTm=null;say('Chuông lỗi — quay về nhịp cũ 8 giây.',true);} }
+  }catch(e){ if(++bellBad>=5){BELL=null;clearInterval(bellTm);bellTm=null;say('Chuông lỗi — tắt chuông, nhịp 8 giây vẫn chạy.',true);} }
 }
 function bellStart(b){
   if(!b||!b.url||!b.key||!b.token||bellTm)return;
-  BELL=b;bellId=0;bellPoll();bellTm=setInterval(bellPoll,2000);
-  clearInterval(tm);tm=setInterval(tick,60000);           // vẫn giữ nhịp chậm làm lưới an toàn
+  BELL=b;bellId=0;bellPoll();bellTm=setInterval(bellPoll,2000);   // nhịp 8 giây giữ nguyên, chuông chỉ thúc sớm
 }
 window.__khoStn={show:function(){box&&(box.style.display='block')}};
 ui();tick();tm=setInterval(tick,8000);
