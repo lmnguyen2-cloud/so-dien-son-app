@@ -257,3 +257,21 @@ function benchAgent() {
   }
   Logger.log(['DO AGENTINFO CO CACHE'].concat(out).join(String.fromCharCode(10)));
 }
+
+// Đo phần ĐỌC của đường GHI (lấy đơn / trả đơn), đúng thứ tự thật. KHÔNG ghi gì.
+// Lưu ý: đo lúc khuya rất nhiễu — ba lần chạy liên tiếp 16/12 lúc 23:25–23:27 cho
+// load_ 965 / 1870 / 1180 ms và view_ 808 / 1861 ms. Muốn có số tin được thì đo
+// nhiều lần vào giờ đại lý làm việc, đừng tin một lần chạy.
+function benchWrite() {
+  var c = cfg_(), ds = (c.agents || []).filter(function (x) { return x.on !== false; });
+  var a = agentByPin_(ds[0].pin);
+  var out = ['dai ly: ' + (a.name || a.d)];
+  cacheDrop_('so'); cacheDrop_('rt'); cacheDrop_('dr');
+  var t0 = Date.now(); var L = load_(a, false);
+  out.push((Date.now() - t0) + ' ms  1) load_ tuoi (bat buoc, khong cache duoc)');
+  t0 = Date.now(); rates_(); dayRates_();
+  out.push((Date.now() - t0) + ' ms  2) rates_ + dayRates_ tuoi = cai agentTake dung de chot cot I');
+  t0 = Date.now(); view_(a, L.s, L.v, L.r, false);
+  out.push((Date.now() - t0) + ' ms  3) view_ cuoi lenh ghi (gio lay % tu cache buoc 2)');
+  Logger.log(['DO DUONG GHI KHO DON'].concat(out).join(String.fromCharCode(10)));
+}
