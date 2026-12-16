@@ -241,3 +241,19 @@ function benchCache() {
   t0 = Date.now(); rates_(); out.push((Date.now() - t0) + ' ms  Bang % doc thang tu sheet (de so sanh)');
   Logger.log(['DO CACHESERVICE'].concat(out).join(String.fromCharCode(10)));
 }
+
+// Đo đúng đường đại lý mở trang (agentInfo). Kết quả 16/12 sau khi có cache:
+//   lần 1 (cache lạnh) 2456 ms · lần 2 166 ms · lần 3 201 ms · lần 4 164 ms
+function benchAgent() {
+  var c = cfg_(), ds = (c.agents || []).filter(function (x) { return x.on !== false; });
+  if (!ds.length) { Logger.log('khong co dai ly nao'); return; }
+  var a = agentByPin_(ds[0].pin);
+  var out = ['dai ly: ' + (a.name || a.d)];
+  cacheDrop_('so'); cacheDrop_('rt'); cacheDrop_('dr');
+  for (var i = 0; i < 4; i++) {
+    var t0 = Date.now(); var L = load_(a, true); var t1 = Date.now();
+    var vw = view_(a, L.s, L.v, L.r, true); var t2 = Date.now();
+    out.push('lan ' + (i + 1) + ': load ' + (t1 - t0) + ' ms + view ' + (t2 - t1) + ' ms = ' + (t2 - t0) + ' ms   (kho ' + vw.stock.n + ' don)');
+  }
+  Logger.log(['DO AGENTINFO CO CACHE'].concat(out).join(String.fromCharCode(10)));
+}
