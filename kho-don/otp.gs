@@ -89,6 +89,16 @@ function otpCheckTest() {
   }
   if (!page) { Logger.log('Không tìm thấy trang có ô nhập mã — chạy otpTest() trước.'); return; }
 
+  // Đích POST là `action` của chính form chứa ô nhập mã, không phải trang
+  // đang mở — /electric/index là trang, /electric/CheckBill mới là nơi nhận.
+  const iCode = html.search(/id=["']CodeBill["']/i);
+  const before = html.slice(0, iCode);
+  const iForm = before.toLowerCase().lastIndexOf('<form');
+  const formTag = iForm >= 0 ? html.slice(iForm, html.indexOf('>', iForm) + 1) : '';
+  let act = (formTag.match(/action=["']([^"']*)["']/i) || [])[1] || '/electric/CheckBill';
+  if (!act) act = '/electric/CheckBill';
+  if (!/^\//.test(act)) act = '/' + act.replace(/^https?:\/\/[^/]+/i, '').replace(/^\/*/, '');
+
   // gom mọi input ẩn trong form (gồm cả mã chống giả mạo nếu có)
   const fd = {};
   const re = /<input[^>]*>/gi; let m;
@@ -107,14 +117,14 @@ function otpCheckTest() {
   }
   fd['CodeBill'] = MA_THU.join('\n');
 
-  const r = otpFetch_(page, fd);
+  const r = otpFetch_(act, fd);
   const code = r.getResponseCode();
   const body = (code >= 200 && code < 300) ? r.getContentText() : '';
   const loc = r.getAllHeaders()['Location'] || r.getAllHeaders()['location'] || '';
   const rows = (body.match(/<tr[\s>]/gi) || []).length;
 
   Logger.log([
-    'POST ' + page + ' → ' + code + (loc ? ' chuyển tới ' + loc : ''),
+    'trang form: ' + page + '   →   POST ' + act + ' → ' + code + (loc ? ' chuyển tới ' + loc : ''),
     'các trường gửi đi: ' + Object.keys(fd).join(', '),
     /account\/login/i.test(loc + body) ? '✗ BỊ ĐÁ VỀ LOGIN' : '✓ không bị đá về login',
     'số dòng <tr> trong kết quả: ' + rows,
