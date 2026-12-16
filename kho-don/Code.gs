@@ -41,7 +41,7 @@ function sheet_() { return book_().getSheets()[0]; }
 const norm_ = x => String(x || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/Đ/g, 'D').replace(/\s+/g, '');
 // Cột E "Từ mệnh giá": nhiều dòng cùng khách + cùng Thời gian = 1 bộ mức theo mệnh giá (dòng cuối của khách quyết định bộ nào đang dùng)
 function rates_(mayCache) { if (mayCache) { const hit = cacheGet_('rt'); if (hit) return hit; }
-  const o2 = ratesRaw_(); if (mayCache) cachePut_('rt', o2); return o2; }
+  const o2 = ratesRaw_(); cachePut_('rt', o2); return o2; }   // đọc tươi thì nạp luôn vào cache
 function ratesRaw_() { const s = book_().getSheetByName('Bang %'), o = {}; if (!s || s.getLastRow() < 2) return o;
   const tk = x => x instanceof Date ? x.getTime() : String(x), num = x => x === '' || x == null ? null : +x;
   const v = s.getRange(2, 1, s.getLastRow() - 1, Math.max(4, Math.min(5, s.getLastColumn()))).getValues(), last = {};
@@ -57,7 +57,7 @@ function parseDayCell_(x) { const t = String(x == null ? '' : x).trim(); if (!t)
     const ab = rate.split('/'), td = pc(ab[0]), vts = ab.length > 1 ? pc(ab[1]) : td; if (td == null && vts == null) return; tiers.push({ from: from, td: td, vts: vts }); });
   if (!tiers.length) return null; tiers.sort((a, b) => a.from - b.from); return { tiers: tiers, td: tiers[0].td, vts: tiers[0].vts }; }
 function dayRates_(mayCache) { if (mayCache) { const hit = cacheGet_('dr'); if (hit) return hit; }
-  const o2 = dayRatesRaw_(); if (mayCache) cachePut_('dr', o2); return o2; }
+  const o2 = dayRatesRaw_(); cachePut_('dr', o2); return o2; }
 function dayRatesRaw_() { const s = book_().getSheetByName('% theo ngay'), o = {}; if (!s || s.getLastRow() < 2) return o;
   const v = s.getDataRange().getDisplayValues(), cols = {};
   (v[0] || []).forEach((h, j) => { const m = String(h).match(/^\s*(\d{1,2})\s*[\/.\-]\s*(\d{1,2})(?:\s*[\/.\-]\s*\d{2,4})?\s*$/), d1 = String(h).match(/^\s*(\d{1,2})\s*$/); if (j > 0) { if (m) cols[j] = (+m[1]) + '/' + (+m[2]); else if (d1) cols[j] = (+d1[1]) + '/' + todayKey_().split('/')[1]; } });
@@ -259,12 +259,14 @@ function pickSet_(items, target, k) {
 // ---------- API cho đại lý ----------
 function mine_(r, a) { return Object.keys(r).filter(c => owner_(r[c]) === a.uid).map(c => Object.assign({ code: c }, r[c], a.ctv ? { p: r[c].pc } : {})).sort((x, y) => x.amount - y.amount); }
 // danh sách % theo ngày lô của đại lý (hiện trên trang đại lý), mới nhất trước
-function dayList_(a) { try { if (a.ctv) return []; const dr = dayRates_()[a.d] || {}; return Object.keys(dr).sort((x, y) => { const p = z => z.split('/').map(Number); const A = p(x), B = p(y); return (B[1] * 100 + B[0]) - (A[1] * 100 + A[0]); }).slice(0, 8).map(k => ({ d: k, tiers: dr[k].tiers })); } catch (e) { return []; } }
+function dayList_(a) { try { if (a.ctv) return []; const dr = dayRates_(true)[a.d] || {}; return Object.keys(dr).sort((x, y) => { const p = z => z.split('/').map(Number); const A = p(x), B = p(y); return (B[1] * 100 + B[0]) - (A[1] * 100 + A[0]); }).slice(0, 8).map(k => ({ d: k, tiers: dr[k].tiers })); } catch (e) { return []; } }
 function view_(a, s, v, r, mayCache) {
   const c = cfg_(), so = stockO_(v).filter(o => inBand_(a, o.amount)), st = stock_(v).filter(o => inBand_(a, o.amount)).concat(so);
   const bands = [[0, 500000, '≤500K'], [500000, 1000000, '500K–1Tr'], [1000000, 2000000, '1Tr–2Tr'], [2000000, 4000000, '2Tr–4Tr'], [4000000, 1e12, '>4Tr']]
     .map(b => { const x = st.filter(o => o.amount >= b[0] && o.amount < b[1]); return { t: b[2], n: x.length, sum: x.reduce((t, o) => t + o.amount, 0) }; });
-  const rt0 = (a.ctv ? null : (dayRates_(mayCache)[a.d] || {})[todayKey_()]) || rates_(mayCache)[a.d] || {}, rt = a.ctv ? { td: a.own.td, vts: a.own.vts, tiers: [{ from: 0, td: a.own.td, vts: a.own.vts }] } : rt0;
+  // rt chỉ để hiện lên màn hình; % chốt vào cột I do agentTake tự đọc tươi
+  // trong tagOf. Nên lấy từ cache được, kể cả ở cuối một lệnh có ghi.
+  const rt0 = (a.ctv ? null : (dayRates_(true)[a.d] || {})[todayKey_()]) || rates_(true)[a.d] || {}, rt = a.ctv ? { td: a.own.td, vts: a.own.vts, tiers: [{ from: 0, td: a.own.td, vts: a.own.vts }] } : rt0;
   const sub = !a.ctv && a.sub ? { ownLink: OW_ ? OW_.u : '', ownErr: OW_ && OW_.err ? OW_.err : '', ctvs: (ctvAll_()[a.d] || []), ctvOrders: Object.keys(r).filter(k => r[k].a === a.d && owner_(r[k]) !== a.d).map(k => Object.assign({ code: k, ctv: r[k].cn || String(owner_(r[k])).split('>')[1] }, r[k])).sort((x, y) => (x.ctv > y.ctv ? 1 : x.ctv < y.ctv ? -1 : x.amount - y.amount)) } : {};
   const bell_ = (typeof bellInfo_ === 'function' ? bellInfo_(a.uid) : null);
   return Object.assign({ bell: bell_, svList: svList_(), sv: svu_()[a.uid] || '', svDirect: typeof otpDirectOn_ === 'function' && otpDirectOn_(), name: a.name || a.d, d: a.d, ctv: !!a.ctv, parent: a.parent || '', sub: !a.ctv && !!a.sub, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, mix: !!a.mix, mixTxt: a.mix ? mixText_(a, rt0) : '', chk: chkView_(a), open: c.open !== false, hold: a.ctv ? (a.hold || a.cap || c.hold || 60) : (a.hold || c.hold || 60), days: [],

@@ -43,7 +43,7 @@ function book_() {
 const norm_ = x => String(x == null ? '' : x).trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/Đ/g, 'D').replace(/\s+/g, '');
 function agents_(mayCache) {
   if (mayCache) { const hit = cacheGet_('ag'); if (hit) return hit; }
-  const o = agentsRaw_(); if (mayCache) cachePut_('ag', o); return o;
+  const o = agentsRaw_(); cachePut_('ag', o); return o;   // đọc tươi thì nạp luôn vào cache
 }
 function agentsRaw_() {
   const s = book_().getSheetByName('Dai ly'), n = s.getLastRow();
@@ -92,7 +92,7 @@ function rowsOf_(src, mayCache) {
 }
 function routes_(src, mayCache) {
   if (mayCache) { const hit = cacheGet_('rt' + src); if (hit) return hit; }
-  const o = routesRaw_(src); if (mayCache) cachePut_('rt' + src, o); return o;
+  const o = routesRaw_(src); cachePut_('rt' + src, o); return o;
 }
 function routesRaw_(src) { const s = routeTab_(), n = s.getLastRow(), m = {}; if (n < 2) return m;
   s.getRange(2, 1, n - 1, 6).getValues().forEach(r => { if (src && norm_(r[0]) !== src) return; const c = String(r[3]).trim().toUpperCase(); if (c) m[c] = { t: String(r[1]).trim(), o: +r[2] || 0, name: String(r[4]).trim(), addr: String(r[5]).trim() }; }); return m; }
@@ -123,7 +123,10 @@ function layout_(src, ky, keep) {
 }
 function view_(a, ky, mayCache) {
   const v = rowsOf_(a.src, mayCache); ky = ky || curKy_(v);
-  const list = [], R = routes_(a.src, mayCache);
+  // Tuyến cố định cả tháng và chỉ dùng để hiện thứ tự / tên / địa chỉ, nên lấy
+  // từ cache được kể cả ở cuối lệnh ghi. Riêng rowsOf_ thì phải tươi, vì lệnh
+  // ghi vừa sửa đúng tab đó.
+  const list = [], R = routes_(a.src, true);
   v.forEach((r, i) => { if (kyTxt_(r[0]) !== ky || !String(r[1]).trim()) return; const wo = wasOwe_(r), owe = r[4] === OWE, done = r[4] === DONE;
     // khách nợ: luôn hiện (kể cả sổ tổng đã làm / cước về 0) tới khi đại lý bấm Đã thu; đã thu + sổ tổng đã làm → ẩn
     if (wo && done && soPaidNote_(r)) return;

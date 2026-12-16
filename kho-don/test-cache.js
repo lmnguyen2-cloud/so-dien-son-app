@@ -4,7 +4,7 @@ const env = require(path.join(__dirname, 'mock'))();
 globalThis.env = env;
 const src = fs.readFileSync(path.join(__dirname, 'Code.gs'), 'utf8');
 const keys = Object.keys(env).filter(k => !['rows', 'props', 'dem'].includes(k));
-const S = new Function(...keys, src + ';return {adminSave,adminInfo,agentInfo,agentTake,agentReturn,adminLock,res_,saveRes_,cfg_,cacheDrop_,expireDue_};')(...keys.map(k => env[k]));
+const S = new Function(...keys, src + ';return {adminSave,adminInfo,agentInfo,agentTake,agentReturn,adminLock,res_,saveRes_,cfg_,cacheDrop_,expireDue_,rates_,dayRates_};')(...keys.map(k => env[k]));
 
 const KEY = 'doi-ma-quan-ly';
 S.adminSave(KEY, { sheet: 'https://docs.google.com/spreadsheets/d/1fvuQYbjy_IAXPupJg8Ss6RTfRZZbIgGQY8js3q4kEJI/edit', hold: 60, open: true,
@@ -67,6 +67,16 @@ if (ma) {
   ok(sauKhi(() => S.agentInfo('1234')) >= 1, 'đơn tới hạn thì agentInfo bỏ cache, đọc sổ tươi');
   ok(S.res_()[ma] == null, 'đơn quá hạn đã được trả về kho');
 } else ok(false, 'không có mã nào trong res để thử hết hạn');
+
+// 7b) Đọc % tươi thì nạp luôn vào cache, để cuối lệnh ghi khỏi đọc lại lần nữa
+S.cacheDrop_('rt'); S.cacheDrop_('dr');
+const r1 = moSo(() => S.rates_());        // tươi (đường ghi dùng cái này để chốt cột I)
+const r2 = moSo(() => S.rates_(true));    // hiển thị — phải ăn cache
+ok(r1 >= 1, 'đọc % tươi có mở sổ (' + r1 + ' lần)');
+ok(r2 === 0, 'đọc % tươi xong thì lần hiển thị sau không mở sổ lại');
+const d1 = moSo(() => S.dayRates_());
+const d2 = moSo(() => S.dayRates_(true));
+ok(d1 >= 1 && d2 === 0, '% theo ngày cũng vậy (' + d1 + ' rồi ' + d2 + ')');
 
 // 8) Công tắc tắt khẩn cấp
 S.cacheDrop_('so');
