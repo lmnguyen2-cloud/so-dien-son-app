@@ -190,13 +190,16 @@ function expireDue_() {
     return (x.s === 'hold' && now - x.t > (x.h || c.hold || 60) * 60000) || (x.s === 'done' && now - x.t > 3 * 86400000); });
 }
 
-function load_(a, mayCache) { const s = sheet_(); let v = null, r = null;
+// s = null khi ăn cache: mở sổ (openById) mất nửa giây mà đường chỉ xem không
+// cần tới nó — view_ chỉ dùng v và r. expOwn_ tự bỏ qua khi OW_.s rỗng, và
+// expireDue_ đã bảo đảm không có đơn nào tới hạn cần ghi.
+function load_(a, mayCache) { let s = null, v = null, r = null;
   if (mayCache && !expireDue_()) { const cv = cacheGet_('so'); if (cv) { v = cv; r = res_(); } }
-  if (!v) { v = readAll_(s); r = expire_(s, v); cachePut_('so', v); }
+  if (!v) { s = sheet_(); v = readAll_(s); r = expire_(s, v); cachePut_('so', v); }
   OW_ = null;
-  if (a.ctv || a.sub) { const u = ownAll_()[a.d]; if (u) { try { const os = openOwn_(u);
-    let ov = mayCache ? cacheGet_('ow' + a.d) : null;
-    if (!ov) { ov = readAll_(os); cachePut_('ow' + a.d, ov); }
+  if (a.ctv || a.sub) { const u = ownAll_()[a.d]; if (u) { try {
+    let ov = mayCache ? cacheGet_('ow' + a.d) : null, os = null;
+    if (!ov) { os = openOwn_(u); ov = readAll_(os); cachePut_('ow' + a.d, ov); }
     OW_ = { s: os, v: ov, d: a.d, u: u }; if (expOwn_(r)) saveRes_(r); } catch (e) { OW_ = { err: e.message, d: a.d, u: u }; } } }
   return { s, v, r }; }
 function stockO_(v) { if (!OW_ || !OW_.v) return []; const son = new Set(v.map(row => String(row[1]).trim().toUpperCase()));

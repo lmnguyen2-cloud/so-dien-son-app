@@ -14,6 +14,7 @@ let loi = 0;
 const ok = (dk, ten) => { console.log((dk ? '  OK   ' : '  LỖI  ') + ten); if (!dk) loi++; };
 const dem = () => env.dem.doc;
 const sauKhi = fn => { const a = dem(); fn(); return dem() - a; };
+const moSo = fn => { const a = env.dem.mo; fn(); return env.dem.mo - a; };
 
 // 1) Lần đầu đọc sổ, lần sau ăn cache
 const l1 = sauKhi(() => S.agentInfo('1234'));
@@ -26,6 +27,13 @@ ok(l2 === 0 && l3 === 0, 'agentInfo lần 2 và 3 không đọc sổ nữa (' + 
 S.cacheDrop_('so');
 const tuoi = S.agentInfo('1234'), caches = S.agentInfo('1234');
 ok(JSON.stringify(tuoi.stock) === JSON.stringify(caches.stock), 'kho đọc từ cache giống hệt đọc tươi');
+
+// 2b) Ăn cache thì KHÔNG mở sổ (openById mất nửa giây dù chỉ để lấy đối tượng)
+S.cacheDrop_('so');
+const mo1 = moSo(() => S.agentInfo('1234'));
+const mo2 = moSo(() => S.agentInfo('1234'));
+ok(mo1 >= 1, 'lần đầu có mở sổ (' + mo1 + ' lần)');
+ok(mo2 === 0, 'lần sau ăn cache thì không mở sổ nữa (' + mo2 + ' lần)');
 
 // 3) Đường CÓ GHI luôn đọc sổ tươi, kể cả khi cache đang nóng
 S.agentInfo('1234');
