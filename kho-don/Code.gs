@@ -366,6 +366,15 @@ function api_(b) {
       const r = res_(); let n = 0;
       (b.rows || []).forEach(o => { const k = String(o.code || '').trim().toUpperCase(); if (!r[k] || o.rem == null) return; const v = +o.rem; if (isNaN(v)) return; r[k].cr = v; r[k].ct = now; n++; });
       if (n) saveRes_(r); return { n: n }; }
+    if (b.a === 'cookie') {   // app Sổ gửi cookie phiên otpsms của anh lên (cần mã quản lý)
+      const ck = String(b.cookie || '').trim();
+      if (ck.length < 20) throw new Error('Cookie rỗng — mở tab Check cước đăng nhập otpsms trước');
+      P.setProperty('OTP_COOKIE', ck);
+      let alive = false, loi = '';   // KHÔNG đặt tên 'ok': trùng vỏ bọc {ok:true} của api_
+      try { if (typeof otpKeepAlive === 'function') { otpKeepAlive(); alive = (JSON.parse(P.getProperty('OTP_ALIVE') || '{}').ok === true); } }
+      catch (e) { loi = String(e && e.message || e); }
+      return { alive: alive, ckErr: loi, n: ck.length };
+    }
     if (b.a === 'bell') { return { bell: (typeof bellInfo_ === 'function' ? bellInfo_('son') : null) }; }  // chuông Realtime cho trạm anh
     if (b.a === 'ping') { c.seen = now; saveChk_(c); return {}; }
     throw new Error('Lệnh không hợp lệ');

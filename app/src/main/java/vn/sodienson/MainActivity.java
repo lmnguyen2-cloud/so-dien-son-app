@@ -277,6 +277,13 @@ public class MainActivity extends Activity {
         runCheck(codesJson, server);
       });
     }
+    // Cookie phiên otpsms của ANH (anh tự đăng nhập ở tab Check cước). Dùng để
+    // gửi lên Kho đơn cho máy chủ check thẳng, khỏi cần trạm. Không đụng mật khẩu.
+    @JavascriptInterface public String otpCookie() {
+      CookieManager.getInstance().flush();
+      String c = CookieManager.getInstance().getCookie("https://otpsms.pro");
+      return c == null ? "" : c;
+    }
     @JavascriptInterface public void askServers() {
       runOnUiThread(() -> {
         if (!onElectric()) { pendingSv = true; otp.loadUrl(OTP_URL); return; }

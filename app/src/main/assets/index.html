@@ -86,7 +86,7 @@ body.kb .brand,body.kb #nhap-warn{display:none!important}
 
 <div class="wrap">
 <header>
-  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.17</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
+  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.18</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
   <nav role="tablist">
     <button role="tab" data-tab="lo" aria-selected="false" id="t-lo">Nhận lô</button>
     <button role="tab" data-tab="bank" aria-selected="true" id="t-bank">Bank khách</button>
@@ -329,7 +329,8 @@ body.kb .brand,body.kb #nhap-warn{display:none!important}
     <p class="hint">Khách bấm "Check cước" trên trang Kho đơn → app này check giúp bằng otpsms anh đang đăng nhập. Mỗi sáng: mở tab <b>Check cước</b> (thanh dưới) đăng nhập otpsms, quay lại đây bật trạm, để app mở (màn hình được giữ sáng).</p>
     <div class="row"><label>Mã quản lý Kho đơn<input id="kd-key" type="password" autocomplete="off"></label></div>
     <details><summary class="hint">Địa chỉ Kho đơn</summary><input id="kd-url" autocomplete="off" style="margin-top:6px"></details>
-    <div class="btns"><button class="btn" id="kd-on">▶ Bật trạm</button></div>
+    <div class="btns"><button class="btn" id="kd-on">▶ Bật trạm</button><button class="btn ghost" id="kd-ck">🍪 Gửi cookie otpsms lên máy chủ</button></div>
+    <p class="hint">Gửi cookie xong thì <b>máy chủ tự check thẳng</b>, khỏi cần bật trạm và khỏi để app mở. Khi nào khách báo check không ra, mở tab Check cước đăng nhập lại otpsms rồi bấm nút này. Nút chỉ lấy cookie phiên, không đụng tới mật khẩu.</p>
     <p class="hint" id="kd-note">Trạm đang tắt.</p>
     <pre class="msg" id="kd-log" hidden></pre>
   </div>
@@ -1402,6 +1403,19 @@ $('kd-on').onclick=async()=>{if(KD.on){KD.on=false;clearTimeout(KD.t);kdBellStop
   $('kd-note').textContent='Đang kết nối Kho đơn…';try{await kdCall('ping')}catch(e){$('kd-note').textContent='Không bật được: '+e.message;return}
   try{const jb=await kdCall('bell');if(jb&&jb.bell)kdBellStart(jb.bell)}catch(e){}
   KD.on=true;kdBtn();kdLog('Bật trạm');kdTick()};
+/* Gửi cookie phiên otpsms lên Kho đơn để máy chủ check thẳng (anh tự đăng nhập, nút chỉ chép cookie) */
+$('kd-ck').onclick=async()=>{
+  if(!(window.Native&&Native.otpCookie)){$('kd-note').textContent='Nút này chỉ chạy trong app Sổ trên điện thoại (bản 3.18 trở lên).';return}
+  if(!$('kd-key').value.trim()){toast('Nhập mã quản lý Kho đơn');return}store.set('kd_key',$('kd-key').value.trim());
+  let ck='';try{ck=Native.otpCookie()||''}catch(e){}
+  if(ck.length<20){$('kd-note').textContent='Chưa thấy cookie — mở tab "Check cước" ở thanh dưới, đăng nhập otpsms rồi bấm lại nút này.';return}
+  $('kd-ck').disabled=true;$('kd-note').textContent='Đang gửi cookie…';
+  try{const j=await kdCall('cookie',{cookie:ck});
+    $('kd-note').textContent=j.alive?'✓ Đã gửi cookie. Máy chủ check thẳng được — khỏi cần bật trạm.'
+      :'⚠ Đã lưu cookie nhưng máy chủ chưa mở được otpsms'+(j.ckErr?': '+j.ckErr:'. Đăng nhập lại otpsms rồi gửi lại.');
+    kdLog(j.alive?'Gửi cookie: OK':'Gửi cookie: máy chủ chưa vào được otpsms')}
+  catch(e){$('kd-note').textContent='Không gửi được: '+e.message}
+  finally{$('kd-ck').disabled=false}};
 window.__sdsProgress=t=>{const T=window.__sdsTarget;if(T==='kd'){$('kd-note').textContent='Đang check cho Kho đơn: '+t;return}$(T==='loc'?'f-note':T==='bank'?'bs-note':T==='thu'?'th-note':'l-chknote').textContent=t};
 window.__sdsDone=async R=>{kdNote(R);if(window.__sdsTarget==='kd'){window.__sdsTarget='';kdDone(R);return}if(window.__sdsTarget==='loerr'){window.__sdsTarget='';loErrDone(R);return}if(window.__sdsTarget==='bank'){window.__sdsTarget='';bankChkDone(R);return}if(window.__sdsTarget==='loc'){window.__sdsTarget='';locChkDone(R);return}if(window.__sdsTarget==='thu'){window.__sdsTarget='';thChkDone(R);return}$('l-check').disabled=false;const m={};(R.rows||[]).forEach(r=>m[r.code]=r);window._chk=m;
   $('l-chknote').textContent=R.stop?R.stop:`Check xong ${R.rows.length} mã.`;
