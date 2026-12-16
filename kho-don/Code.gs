@@ -299,17 +299,33 @@ function chkView_(a) { const c = chk_(), res = {}; let pend = false;
   return { on: Date.now() - (c.seen || 0) < 90000 || Date.now() - ((c.sa || {})[a.uid] || 0) < 90000, own: Date.now() - ((c.sa || {})[a.uid] || 0) < 90000, seen: c.seen || 0, pend: pend, res: res }; }
 function agentCheck(pin, codes) {
   const a = agentByPin_(pin), lock = LockService.getScriptLock(); lock.waitLock(30000);
-  let out;
+  let out, direct = null;
   try { const r = res_(), want = (codes || []).map(c => String(c).trim().toUpperCase()).filter(c => r[c] && owner_(r[c]) === a.uid).slice(0, 60);
     if (!want.length) throw new Error('Chọn đơn của anh/chị để check cước');
     const c = chk_(); if (c.q.some(x => x.a === a.uid && x.st !== 'done')) throw new Error('Đang có lượt check chờ trạm, đợi xong rồi check tiếp');
-    c.q.push({ id: Utilities.getUuid().slice(0, 8), a: a.uid, codes: want, t: Date.now(), st: 'wait' }); saveChk_(c);
+    const it = { id: Utilities.getUuid().slice(0, 8), a: a.uid, codes: want, t: Date.now(), st: 'wait' };
+    c.q.push(it);
+    // Gọi thẳng otpsms từ máy chủ: đánh dấu đang chạy để trạm không giành mất.
+    if (typeof otpDirectOn_ === 'function' && otpDirectOn_()) { it.st = 'run'; it.rt = Date.now(); direct = it; }
+    saveChk_(c);
     out = chkView_(a);
   } finally { lock.releaseLock(); }
-  // Chuông Realtime: báo trạm riêng của người này + trạm anh Sơn. Ai nhận việc
-  // vẫn do chkPull / agentStationPull quyết định như cũ. Chuông hỏng thì thôi.
+
+  // Check ngay tại đây, NGOÀI khóa (một đợt 23 mã mất vài giây, giữ khóa
+  // lâu sẽ chặn đại lý khác). Hỏng thì trả về 'wait' cho trạm cũ nhặt.
+  if (direct) {
+    let rows = null, loi = '';
+    try { rows = otpCheck_(direct.codes); } catch (e) { loi = String(e && e.message || e); }
+    lock.waitLock(30000);
+    try { const c2 = chk_(), x = c2.q.find(y => y.id === direct.id);
+      if (x) { if (rows && rows.length) chkDone_(c2, x, rows, Date.now()); else { x.st = 'wait'; delete x.rt; x.err = loi.slice(0, 120); } saveChk_(c2); }
+    } finally { lock.releaseLock(); }
+    if (rows && rows.length) return chkView_(a);   // có kết quả ngay trong lượt này
+  }
+
+  // Chưa bật gọi thẳng, hoặc gọi hỏng → rung chuông cho trạm nhặt như cũ.
   try { if (typeof supaBell_ === 'function') supaBell_([a.uid, 'son']); } catch (e) {}
-  return out;
+  return chkView_(a);
 }
 function agentCheckView(pin) { return chkView_(agentByPin_(pin)); }
 // Trạm của chính đại lý/CTV trên web: bookmarklet chạy trong trang otpsms (đã tự đăng nhập), kéo yêu cầu của riêng mình về check rồi gửi kết quả
