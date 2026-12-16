@@ -188,3 +188,56 @@ function supaBellTest() {
   const r = supaGet_('kho_bell?select=id,token,created_at&token=eq.' + t + '&order=id.desc&limit=3');
   Logger.log('token trạm anh: ' + t + '\nchuông vừa ghi: ' + JSON.stringify(r));
 }
+
+// ===== ĐO TỐC ĐỘ (16/12) — giữ lại để đo lại khi cần =====
+// Kết quả đo thật trên sổ T12 (3876 dòng):
+//   mở sổ openById 497ms · đọc A1:H 487ms · Bang % 287ms · % theo ngay 342ms  → ~1,7 giây
+//   Supabase từ Apps Script: 1453 / 1081 / 1063 ms cho 14 dòng  → CHẬM HƠN đọc sheet
+//   CacheService: ghi 111ms · đọc 93ms cho cả 3876 dòng (287 KB, chia 4 mảnh)
+// Kết luận: đổi nguồn dữ liệu sang Supabase mà vẫn đi qua Apps Script thì CHẬM ĐI,
+// vì UrlFetchApp tốn ~1 giây mỗi lần gọi ra ngoài. Muốn nhanh thì (a) cache trong
+// Apps Script, hoặc (b) trang web gọi thẳng Supabase, không qua Apps Script.
+function benchKho() {
+  var out = []; var t0 = Date.now();
+  function mark(n) { out.push((Date.now() - t0) + ' ms  ' + n); t0 = Date.now(); }
+  var b = book_();          mark('mo so (openById)');
+  var s = b.getSheets()[0]; mark('lay tab dau');
+  var v = readAll_(s);      mark('doc A1:H (' + v.length + ' dong)');
+  var st = stock_(v);       mark('loc kho (' + st.length + ' don)');
+  var rt = rates_();        mark('Bang % (' + Object.keys(rt).length + ' khach)');
+  var dr = dayRates_();     mark('% theo ngay (' + Object.keys(dr).length + ' khach)');
+  var rr = res_();          mark('property res (' + Object.keys(rr).length + ' ma)');
+  chk_();                   mark('property chk');
+  Logger.log(['BAN CAN KHO DON'].concat(out).join(String.fromCharCode(10)));
+}
+function benchSupa() {
+  var out = [];
+  for (var i = 0; i < 3; i++) {
+    var t0 = Date.now();
+    var r = supaGet_('kho_agents?select=*');
+    out.push((Date.now() - t0) + ' ms  doc kho_agents (' + r.length + ' dong)');
+  }
+  var t1 = Date.now();
+  supaGet_('kho_bell?select=id&limit=1');
+  out.push((Date.now() - t1) + ' ms  doc kho_bell 1 dong');
+  Logger.log(['DO SUPABASE TU APPS SCRIPT'].concat(out).join(String.fromCharCode(10)));
+}
+function benchCache() {
+  var out = [], c = CacheService.getScriptCache();
+  var v = readAll_(sheet_());
+  var s = JSON.stringify({ v: v, t: Date.now() });
+  out.push('goi du lieu: ' + Math.round(s.length / 1024) + ' KB (' + v.length + ' dong)');
+  var t0 = Date.now();
+  var parts = []; for (var i = 0; i < s.length; i += 90000) parts.push(s.slice(i, i + 90000));
+  var o = {}; for (var k = 0; k < parts.length; k++) o['bk' + k] = parts[k];
+  o['bkn'] = String(parts.length);
+  c.putAll(o, 300);
+  out.push((Date.now() - t0) + ' ms  GHI cache (' + parts.length + ' manh)');
+  t0 = Date.now();
+  var n = +c.get('bkn'), ks = []; for (var j = 0; j < n; j++) ks.push('bk' + j);
+  var got = c.getAll(ks), str = ''; for (var j2 = 0; j2 < n; j2++) str += got['bk' + j2];
+  var back = JSON.parse(str);
+  out.push((Date.now() - t0) + ' ms  DOC cache (' + back.v.length + ' dong)');
+  t0 = Date.now(); rates_(); out.push((Date.now() - t0) + ' ms  Bang % doc thang tu sheet (de so sanh)');
+  Logger.log(['DO CACHESERVICE'].concat(out).join(String.fromCharCode(10)));
+}
