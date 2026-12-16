@@ -416,3 +416,36 @@ function backupSetup() {
   ScriptApp.newTrigger('backupDaily').timeBased().everyDays(1).atHour(2).inTimezone(TZ).create();
   Logger.log('Đã đặt sao lưu mỗi đêm; bản đầu: ' + backupDaily());
 }
+
+// ===== ĐO CHỖ CHẬM (chỉ ĐỌC, không ghi gì) — số đo 16/12 =====
+//   762 ms   đọc tab Dai ly (9 đại lý)
+//   408 ms   rows_ tab TRI (2147 dòng)
+//   500 ms   routes_ (2147 nhà có tuyến)
+//  1179 ms   view_ trọn gói (222 nhà hiện ra)
+//   956 ms   sync_: đọc sổ tổng (3876 dòng)
+//  3066 ms   sync_: đọc tab của TẤT CẢ 9 đại lý (6541 dòng)
+// → login thường ~1,9 giây; login nào trúng lượt sync_ (5 phút/lần) ~6 giây.
+function benchThu() {
+  var out = [], t0 = Date.now();
+  function mark(n) { out.push((Date.now() - t0) + ' ms  ' + n); t0 = Date.now(); }
+  var ags = agents_().filter(function (x) { return x.on; });
+  mark('doc tab Dai ly (' + ags.length + ' dai ly dang bat)');
+  if (!ags.length) { Logger.log('khong co dai ly'); return; }
+  var best = null, bn = -1;
+  ags.forEach(function (x) { var n = agentTab_(x.src).getLastRow(); if (n > bn) { bn = n; best = x; } });
+  mark('mo tab cua ' + ags.length + ' dai ly de tim tab to nhat');
+  var a = best;
+  out.push('--- do tren ' + a.name + ' (' + a.src + '), tab ' + bn + ' dong ---');
+  t0 = Date.now();
+  var s = agentTab_(a.src);  mark('agentTab_');
+  var v = rows_(s);          mark('rows_ (' + v.length + ' dong)');
+  var R = routes_(a.src);    mark('routes_ (' + Object.keys(R).length + ' nha co tuyen)');
+  var vw = view_(a, null);   mark('view_ tron goi (' + vw.rows.length + ' nha hien ra)');
+  var id = soId_();
+  if (id) { var sh = SpreadsheetApp.openById(id).getSheets()[0], n2 = sh.getLastRow();
+    var sv = n2 ? sh.getRange(1, 1, n2, 5).getValues() : [];
+    mark('sync_: doc so tong (' + sv.length + ' dong)'); }
+  var tong = 0; ags.forEach(function (x) { tong += rows_(agentTab_(x.src)).length; });
+  mark('sync_: doc tab CUA TAT CA ' + ags.length + ' dai ly (' + tong + ' dong)');
+  Logger.log(['BAN CAN THU DIEN'].concat(out).join(String.fromCharCode(10)));
+}
