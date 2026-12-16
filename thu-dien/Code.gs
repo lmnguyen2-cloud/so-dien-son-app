@@ -518,3 +518,19 @@ function benchThu() {
   mark('sync_: doc tab CUA TAT CA ' + ags.length + ' dai ly (' + tong + ' dong)');
   Logger.log(['BAN CAN THU DIEN'].concat(out).join(String.fromCharCode(10)));
 }
+
+// Đo đúng đường login thật. Sau khi có cache (16/12, đại lý TRI 2148 dòng):
+//   lần 1 (cache lạnh) 2266 ms → 317 / 315 / 352 ms
+function benchLogin() {
+  var ags = agentsRaw_().filter(function (x) { return x.on; });
+  var best = null, bn = -1;
+  ags.forEach(function (x) { var n = agentTab_(x.src).getLastRow(); if (n > bn) { bn = n; best = x; } });
+  var out = ['dai ly: ' + best.name + ' (' + best.src + '), tab ' + bn + ' dong'];
+  cBump_();
+  for (var i = 0; i < 4; i++) {
+    var t0 = Date.now();
+    var r = API.login({ pin: best.pin });
+    out.push('login lan ' + (i + 1) + ': ' + (Date.now() - t0) + ' ms   (' + r.rows.length + ' nha, ky ' + r.ky + ')');
+  }
+  Logger.log(['DO LOGIN THU DIEN'].concat(out).join(String.fromCharCode(10)));
+}
