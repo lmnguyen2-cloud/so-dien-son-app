@@ -194,13 +194,25 @@ function otpForm_() {
   const sel = html.match(/<select[^>]*name=["']([^"']+)["'][\s\S]*?<\/select>/i);
   if (sel) {
     selName = sel[1];
-    const o = /<option[^>]*value=["']([^"']*)["']/gi; let x;
-    while ((x = o.exec(sel[0]))) if (x[1] !== '') servers.push(x[1]);
+    const o = /<option[^>]*value=["']([^"']*)["'][^>]*>([\s\S]*?)<\/option>/gi; let x;
+    while ((x = o.exec(sel[0]))) if (x[1] !== '') servers.push({ v: x[1], t: x[2].replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() || x[1] });
   }
+  // Nhớ lại để trang Chủ kho / đại lý đổ ô chọn mà không phải mở otpsms.
+  try { P.setProperty('OTP_SV', JSON.stringify({ t: Date.now(), list: servers })); } catch (e) {}
   return { act: act, fd: fd, selName: selName, servers: servers };
 }
 
-// Gửi một đợt mã, trả về [{code, rem, st}]
+// Danh sách server đã nhớ (không gọi mạng). force = mở otpsms lấy lại.
+function otpServers(force) {
+  if (!force) { try { const o = JSON.parse(P.getProperty('OTP_SV') || '{}'); if (o.list && o.list.length) return o.list; } catch (e) {} }
+  return otpForm_().servers;
+}
+function otpSvList_() { try { const o = JSON.parse(P.getProperty('OTP_SV') || '{}'); return o.list || []; } catch (e) { return []; } }
+function otpSvLabel_(v) { const o = otpSvList_().find(x => String(x.v) === String(v)); return o ? o.t : String(v == null ? '' : v); }
+// Dòng hỏng: không đọc được cước, hoặc trạng thái báo lỗi (giống kind() trong core.js)
+function otpBad_(x) { return x.rem == null || (/lỗi|không|sai|error|fail/i.test(x.st) && !/thành công/i.test(x.st)); }
+
+// Gửi một đợt mã, trả về { rows: [{code, rem, st}], poor: hết số dư }
 function otpPost_(f, batch, server) {
   const fd = Object.assign({}, f.fd);
   if (f.selName && server != null) fd[f.selName] = server;
@@ -226,21 +238,33 @@ function otpPost_(f, batch, server) {
     const raw = cells[4] != null ? String(cells[4]).replace(/[^\d-]/g, '') : '';
     out.push({ code: cells[ci], rem: raw === '' ? null : +raw, st: cells[5] != null ? cells[5] : cells[cells.length - 1] });
   }
-  return out;
+  const txt = body.replace(/<[^>]*>/g, ' ');
+  // Luôn trả đủ một dòng cho mỗi mã (như core.js): đợt trả về rỗng phải đếm là
+  // hỏng cả đợt, nếu không thì otpCheck_ tưởng xong và không đổi server.
+  const rows = batch.map(k => out.find(x => x.code === k) || { code: k, rem: null, st: 'Không có kết quả' });
+  return { rows: rows, poor: !out.length && /không đủ số dư|số dư không đủ|insufficient/i.test(txt) };
 }
 
-// Check cả danh sách. Chia đợt 23 mã như core.js; đợt nào trống thì thử server kế.
-function otpCheck_(codes) {
-  const f = otpForm_(), sv = f.servers.length ? f.servers : [null];
+// Check cả danh sách. Chia đợt 23 mã như core.js.
+// server: server muốn dùng ('' = để máy chủ tự chọn). Đợt nào hỏng gần hết thì
+// thử server kế, server nào chạy được thì giữ luôn cho các đợt sau.
+function otpCheck_(codes, server) {
+  const f = otpForm_(), sv = f.servers.map(o => o.v);
+  let cur = (server != null && server !== '' && sv.indexOf(String(server)) >= 0) ? String(server)
+          : (sv.length ? sv[0] : null);
   const all = [];
   for (let i = 0; i < codes.length; i += 23) {
     const batch = codes.slice(i, i + 23);
-    let got = [];
-    for (let s = 0; s < sv.length && !got.length; s++) got = otpPost_(f, batch, sv[s]);
-    batch.forEach(k => {
-      const hit = got.find(x => x.code === k);
-      all.push(hit || { code: k, rem: null, st: 'Không có kết quả' });
-    });
+    const tries = [cur].concat(sv.filter(v => v !== cur));
+    let got = null;
+    for (let k = 0; k < tries.length; k++) {
+      const r = otpPost_(f, batch, tries[k]);
+      if (r.poor) throw new Error('otpsms: số dư không đủ — nạp thêm rồi check lại');
+      const bad = r.rows.filter(otpBad_).length;
+      if (bad < batch.length || k === tries.length - 1) { got = r.rows; if (k > 0) cur = tries[k]; break; }
+      Utilities.sleep(500);
+    }
+    batch.forEach(k => all.push((got || []).find(x => x.code === k) || { code: k, rem: null, st: 'Không có kết quả' }));
   }
   return all;
 }

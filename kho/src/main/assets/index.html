@@ -74,7 +74,7 @@ input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:
     <div class="stats" id="m-stats"></div>
     <div class="tbl"><table id="m-tbl"></table></div>
     <div class="muted" id="m-chkst" style="margin:6px 0"></div>
-    <div class="btns"><button class="btn" id="m-copy">Copy danh sách</button><button class="btn ghost" id="m-chk">🔍 Check cước</button><button class="btn ghost" id="m-done">Báo đã làm xong</button><button class="btn" id="m-fin">✓ Xong phần đã chọn, trả phần còn lại</button><button class="btn warn" id="m-ret">Trả lại đơn đã chọn</button><button class="btn ghost" id="m-zalo">📤 Gửi Zalo đơn + tiền bank</button></div>
+    <div class="btns"><button class="btn" id="m-copy">Copy danh sách</button><button class="btn ghost" id="m-chk">🔍 Check cước</button><select id="m-sv" hidden style="max-width:190px"></select><button class="btn ghost" id="m-done">Báo đã làm xong</button><button class="btn" id="m-fin">✓ Xong phần đã chọn, trả phần còn lại</button><button class="btn warn" id="m-ret">Trả lại đơn đã chọn</button><button class="btn ghost" id="m-zalo">📤 Gửi Zalo đơn + tiền bank</button></div>
     <div id="m-msg"></div>
   </div>
   <div class="card" id="d-card" hidden>
@@ -148,7 +148,8 @@ input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:
       <h2>Cài đặt kho</h2>
       <label>Link Google Sheet sổ tháng (T11, sang tháng 12 dán link T12)<input id="c-sheet"></label>
       <div class="muted" id="c-info"></div>
-      <div class="row"><label>Giữ đơn tối đa (phút)<input id="c-hold" inputmode="numeric"></label><label>Trạng thái kho<select id="c-open"><option value="1">Đang mở</option><option value="0">Tạm đóng</option></select></label></div>
+      <div class="row"><label>Giữ đơn tối đa (phút)<input id="c-hold" inputmode="numeric"></label><label>Trạng thái kho<select id="c-open"><option value="1">Đang mở</option><option value="0">Tạm đóng</option></select></label><label>Server check cước (mặc định)<select id="c-sv"></select></label></div>
+      <div class="muted" id="c-svnote" style="margin-top:4px"></div><div class="btns"><button class="btn ghost" id="c-svref">↻ Lấy lại danh sách server từ otpsms</button></div>
     </div>
     <div class="card">
       <h2>Đại lý được lấy đơn</h2>
@@ -174,7 +175,7 @@ input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:
   </div>
   <button class="link" id="to-agent">Về trang đại lý</button>
 </div>
-<div class="appver">Kho Đơn · bản 2.3</div><button class="link" id="to-admin">Chủ kho: quản lý</button>
+<div class="appver">Kho Đơn · bản 2.4</div><button class="link" id="to-admin">Chủ kho: quản lý</button>
 </div>
 
 <script>
@@ -210,6 +211,8 @@ function showAgent(v){V=v;try{showStn()}catch(e){}$('v-login').hidden=true;$('v-
   const ck=v.chk||{};$('m-chkst').innerHTML=IS_APP?(CKB?'⏳ Đang check bằng otpsms của anh/chị…':'🔌 Check cước bằng tài khoản otpsms của anh/chị — lần đầu bấm <b>"Trạm check (otpsms)"</b> ở dưới để tự đăng nhập. Tích đơn rồi bấm "Check cước" (không tích = check tất cả).'):ck.pend?'⏳ Đang chờ trạm check cước…':ck.on?(ck.own?'🟢 Trạm của anh/chị đang mở — tích đơn rồi bấm "Check cước" (không tích = check tất cả).':'🟢 Trạm check cước đang mở — tích đơn rồi bấm "Check cước" (không tích = check tất cả).'):`⚪ Trạm check cước đang tắt${ck.seen?' (mở lần cuối '+new Date(ck.seen).toLocaleString('vi-VN')+')':''} — mở trạm của anh/chị trên otpsms (thẻ "⚡ Trạm check trên web" bên dưới) hoặc chờ anh Sơn mở trạm. Vẫn bấm check được, trạm mở sẽ tự chạy.`;
   $('d-card').hidden=!done.length;try{smCalc();holdAlarms(v)}catch(e){}$('d-undo').disabled=!done.some(canUndo);setTimeout(()=>khCalc(false),0);$('d-tbl').innerHTML='<tr><th></th><th>Mã</th><th style="text-align:right">Số tiền</th><th>%</th><th>Cước</th></tr>'+done.map(x=>`<tr><td><input type="checkbox" data-c="${x.code}" style="width:auto"${wasD.has(x.code)?' checked':''}></td><td>${x.code}${x.src==='o'?' <span class="pill w">kho riêng</span>':''}${canUndo(x)?' <span class="pill b" title="Hoàn tác được">↩ '+undoLeft(x)+'p</span>':''}</td><td class="n">${dots(x.amount)}</td><td>${x.p==null?(x.src==='o'&&!v.ctv?'—':'<span class="pill w">chưa rõ</span>'):pct(x.p)}</td><td>${cuoc(x.code)}</td></tr>`).join('');
   const dk=done.filter(sonItem),ds=dk.reduce((t,x)=>t+x.amount,0),df=dk.reduce((t,x)=>t+x.amount*(x.p==null?0:x.p)/100,0);$('d-stats').innerHTML=dk.length?`<div class="stat"><small>${dk.length} đơn xong${dk.length<done.length?' (kho anh Sơn)':''}</small><b>${dots(ds)}</b></div><div class="stat"><small>Phí</small><b>${(Math.round(df*100)/100).toFixed(2).replace('.',',')}</b></div><div class="stat"><small>Tiền bank</small><b>${dots(Math.round(ds-df))}</b></div>`:'';
+  const svOn=!IS_APP&&v.svDirect&&(v.svList||[]).length;$('m-sv').hidden=!svOn;
+  if(svOn&&document.activeElement!==$('m-sv'))svFill($('m-sv'),v.svList,v.sv||'','Server: theo chủ kho');
   clearTimeout(window._cp);if(!IS_APP&&ck.pend)window._cp=setTimeout(async()=>{try{const c2=await call('agentCheckView',PIN);if(c2.pend){V.chk=c2;showAgent(V)}else showAgent(await call('agentInfo',PIN))}catch(e){showAgent(V)}},5000);
   showCtv(v);
   $('t-chips').innerHTML=[1,2,3,5,10,15,20].map(m=>`<button data-v="${m*1e6}" aria-pressed="${num($('t-target').value)===m*1e6}">${m}Tr</button>`).join('');
@@ -316,6 +319,7 @@ $('m-fin').onclick=async()=>{const c=sel(),hold=V.mine.filter(x=>x.s==='hold');i
 $('m-chk').onclick=async()=>{const c=sel().length?sel():V.mine.map(x=>x.code);$('m-chk').disabled=true;
   if(IS_APP){CKB=true;c.forEach(k=>LCK[k]={wait:1});showAgent(V);Native.check(JSON.stringify(c));return}
   try{await call('agentCheck',PIN,c);showAgent(await call('agentInfo',PIN));msg('m-msg',`Đã gửi check ${c.length} đơn. Kết quả hiện ở cột "Cước".`,'okm')}catch(e){msg('m-msg',e.message);$('m-chk').disabled=false}};
+$('m-sv').onchange=async()=>{const sv=$('m-sv').value;try{await call('agentSvSave',PIN,sv);msg('m-msg',sv?'Lần check sau dùng server "'+$('m-sv').selectedOptions[0].textContent+'".':'Lần check sau dùng server chủ kho đặt.','okm')}catch(e){msg('m-msg',e.message)}};
 $('m-ret').onclick=async()=>{const c=sel();if(!c.length){msg('m-msg','Tích chọn đơn muốn trả lại trước.');return}
   try{showAgent(await call('agentReturn',PIN,c));msg('m-msg',`Đã trả ${c.length} đơn về kho.`,'okm')}catch(e){msg('m-msg',e.message)}};
 setInterval(()=>{if(V&&!$('v-agent').hidden)showAgent(V)},60000);
@@ -325,6 +329,9 @@ let KEY=null,AD=null;
 function rowA(a){return `<tr data-d0="${esc(a.d||'')}"><td><input data-f="name" value="${esc(a.name||'')}" placeholder="Phúc"></td><td><input data-f="d" value="${esc(a.d||'')}" placeholder="PHUC"></td><td><input data-f="pin" value="${esc(a.pin||'')}" inputmode="numeric"></td><td><input data-f="limit" value="${a.limit?dots(a.limit):''}" inputmode="numeric" style="width:110px"></td><td><input data-f="min" value="${a.min?dots(a.min):''}" placeholder="200k" style="width:90px"></td><td><input data-f="max" value="${a.max?dots(a.max):''}" placeholder="700k" style="width:90px"></td><td><input data-f="hold" value="${a.hold?a.hold:''}" inputmode="numeric" placeholder="chung" title="Giờ giữ đơn riêng của đại lý này (phút). Trống = theo giờ chung ở trên" style="width:70px"></td><td><input type="checkbox" data-f="mix" ${a.mix?'checked':''} style="width:auto" title="Lấy trộn: mỗi mức % phải có đủ loại 2xx·3xx / 4xx·5xx·6xx"></td><td><input type="checkbox" data-f="sub" ${a.sub?'checked':''} style="width:auto" title="Cho đại lý này tự tạo CTV và đặt % cho CTV"></td><td><input type="checkbox" data-f="on" ${a.on!==false?'checked':''} style="width:auto"></td><td><button class="btn ghost" data-del type="button" style="padding:4px 8px">🗑 Xóa</button></td></tr>`}
 function showAdmin(d){AD=d;try{lkRender(d)}catch(e){}$('ad-login').hidden=true;$('ad-main').hidden=false;const c=d.cfg;
   $('c-sheet').value=c.sheet||'';$('c-hold').value=c.hold||60;$('c-open').value=c.open!==false?'1':'0';
+  svFill($('c-sv'),d.svList,c.sv||'','Tự chọn (server đầu, hỏng thì đổi)');
+  const svn=Object.keys(d.svu||{}).filter(u=>d.svu[u]);
+  $('c-svnote').textContent=!d.svDirect?'Chưa bật check thẳng từ máy chủ — ô này chưa có tác dụng.':(d.svList||[]).length?('Áp dụng cho mọi lượt check thẳng.'+(svn.length?' Đang đặt riêng: '+svn.join(', ')+'.':'')):'Chưa có danh sách server — bấm "Lấy lại danh sách server từ otpsms".';
   $('c-info').textContent=c.sheet?`Sổ: ${d.sheetName}${d.stock?` · kho còn ${d.stock.n} đơn · ${dots(d.stock.sum)}`:''}`:'Chưa có link sổ tháng.';
   $('c-agents').innerHTML='<tr><th>Tên hiển thị</th><th>Tên ghi sổ (cột D)</th><th>PIN</th><th>Giới hạn (đ)</th><th>Đơn từ</th><th>Đơn đến</th><th>Giữ (phút)</th><th>Lấy trộn</th><th>Cho tạo CTV</th><th>Bật</th><th></th></tr>'+(c.agents.length?c.agents:[{}]).map(rowA).join('');
   $('r-tbl').innerHTML='<tr><th></th><th>Mã</th><th>Đại lý</th><th style="text-align:right">Số tiền</th><th>Trạng thái</th><th>Lúc</th></tr>'+(d.res.length?d.res.map(x=>`<tr><td><input type="checkbox" data-c="${x.code}" style="width:auto"></td><td>${x.code}</td><td>${esc(x.a)}${x.cn?' › CTV '+esc(x.cn):''}</td><td class="n">${dots(x.amount)}</td><td>${x.s==='done'?'<span class="pill ok">đã xong</span>':'<span class="pill w">đang giữ</span>'}</td><td>${new Date(x.t).toLocaleString('vi-VN')}</td></tr>`).join(''):'<tr><td colspan="6" class="muted">Chưa có đơn nào được lấy.</td></tr>')}
@@ -334,9 +341,11 @@ $('c-agents').onclick=async e=>{const b=e.target.closest('[data-del]');if(!b)ret
   if(!b._arm){b._arm=1;b.textContent='Bấm lại để xóa';setTimeout(()=>{b._arm=0;b.textContent='🗑 Xóa'},6000);return}
   if(!d0){tr.remove();return}
   try{msg('c-msg','Đang xóa…','okm');showAdmin(await call('adminDelete',KEY,d0));msg('c-msg','Đã xóa đại lý '+d0+'.','okm')}catch(err){b._arm=0;b.textContent='🗑 Xóa';msg('c-msg',err.message)}};
+function svFill(el,list,cur,auto){if(!el)return;el.innerHTML='<option value="">'+auto+'</option>'+(list||[]).map(o=>`<option value="${esc(String(o.v))}">${esc(o.t||String(o.v))}</option>`).join('');el.value=cur||''}
+$('c-svref').onclick=async()=>{msg('c-msg','Đang mở otpsms lấy danh sách server…','okm');try{const r=await call('adminSvRefresh',KEY);showAdmin(await call('adminInfo',KEY));msg('c-msg',`Đã lấy ${r.list.length} server.`,'okm')}catch(e){msg('c-msg',e.message)}};
 $('c-add').onclick=()=>$('c-agents').insertAdjacentHTML('beforeend',rowA({}));
 $('c-save').onclick=async()=>{const agents=[...$('c-agents').querySelectorAll('tr')].slice(1).map(tr=>{const o={};tr.querySelectorAll('[data-f]').forEach(i=>o[i.dataset.f]=i.type==='checkbox'?i.checked:i.value);return o});
-  msg('c-msg','Đang lưu…','okm');try{showAdmin(await call('adminSave',KEY,{sheet:$('c-sheet').value,hold:num($('c-hold').value)||60,open:$('c-open').value==='1',agents}));msg('c-msg','Đã lưu.','okm')}catch(e){msg('c-msg',e.message)}};
+  msg('c-msg','Đang lưu…','okm');try{showAdmin(await call('adminSave',KEY,{sheet:$('c-sheet').value,hold:num($('c-hold').value)||60,open:$('c-open').value==='1',sv:$('c-sv').value,agents}));msg('c-msg','Đã lưu.','okm')}catch(e){msg('c-msg',e.message)}};
 $('r-rel').onclick=async()=>{const c=[...$('r-tbl').querySelectorAll('input:checked')].map(i=>i.dataset.c);if(!c.length)return;try{showAdmin(await call('adminRelease',KEY,c))}catch(e){alert(e.message)}};
 const lkRender=d=>{const L=d.locked||[];$('lk-tbl').innerHTML=L.length?'<tr><th></th><th>Mã</th><th style="text-align:right">Số tiền</th><th>Khóa lúc</th></tr>'+L.map(x=>`<tr><td><input type="checkbox" data-c="${x.code}" style="width:auto"></td><td>${x.code}</td><td class="n">${dots(x.amount)}</td><td>${esc(x.at)}</td></tr>`).join(''):'<tr><td class="muted">Chưa khóa mã nào.</td></tr>';$('lk-un').disabled=!L.length};
 $('lk-go').onclick=async()=>{const c=$('lk-in').value.split(/[\s,;\-]+/).filter(Boolean);if(!c.length)return;msg('lk-msg','Đang khóa…','okm');try{const d=await call('adminLock',KEY,c);showAdmin(d);$('lk-in').value='';msg('lk-msg',`Đã khóa ${d.lockOk.length} mã.`+(d.lockBad.length?' Không khóa được: '+d.lockBad.join('; ')+'.':''),d.lockBad.length?'err':'okm')}catch(e){msg('lk-msg',e.message)}};

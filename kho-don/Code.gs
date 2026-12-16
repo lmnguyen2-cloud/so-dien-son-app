@@ -6,13 +6,19 @@ const MA_QUAN_LY = 'doi-ma-quan-ly';
 const P = PropertiesService.getScriptProperties();
 function cfg_() {
   const c = JSON.parse(P.getProperty('cfg') || '{}');
-  return Object.assign({ sheet: '', hold: 60, open: true, agents: [] }, c);
+  return Object.assign({ sheet: '', hold: 60, open: true, sv: '', agents: [] }, c);
 }
 function saveCfg_(c) { P.setProperty('cfg', JSON.stringify(c)); }
+// ----- Server check cước: riêng từng đại lý (property svu) đè lên mặc định cfg.sv -----
+function svu_() { try { return JSON.parse(P.getProperty('svu') || '{}'); } catch (e) { return {}; } }
+function saveSvu_(o) { P.setProperty('svu', JSON.stringify(o)); }
+function svFor_(uid) { const u = svu_(); if (u[uid] != null && u[uid] !== '') return u[uid]; return cfg_().sv || ''; }
+function svList_() { return typeof otpSvList_ === 'function' ? otpSvList_() : []; }
+
 function res_() { return JSON.parse(P.getProperty('res') || '{}'); }
 function saveRes_(r) { P.setProperty('res', JSON.stringify(r)); }
 
-const APP_FNS = ['agentInfo', 'agentTake', 'agentDone', 'agentReturn', 'agentFinish', 'agentUndoDone', 'agentCheck', 'agentCheckView', 'agentStationPull', 'agentStationPush', 'agentCtvSave', 'agentOwnSave'];
+const APP_FNS = ['agentInfo', 'agentTake', 'agentDone', 'agentReturn', 'agentFinish', 'agentUndoDone', 'agentCheck', 'agentCheckView', 'agentStationPull', 'agentStationPush', 'agentCtvSave', 'agentOwnSave', 'agentSvSave'];
 const appFn_ = n => ({ agentInfo, agentTake, agentDone, agentReturn, agentFinish, agentUndoDone, agentCheck, agentCheckView, agentStationPull, agentStationPush, agentCtvSave, agentOwnSave })[n];
 function doGet(e) {
   if (e && e.parameter && e.parameter.q) { let out;   // API JSON cho app Sổ (trạm check) — cần mã quản lý
@@ -211,7 +217,7 @@ function view_(a, s, v, r) {
   const rt0 = (a.ctv ? null : (dayRates_()[a.d] || {})[todayKey_()]) || rates_()[a.d] || {}, rt = a.ctv ? { td: a.own.td, vts: a.own.vts, tiers: [{ from: 0, td: a.own.td, vts: a.own.vts }] } : rt0;
   const sub = !a.ctv && a.sub ? { ownLink: OW_ ? OW_.u : '', ownErr: OW_ && OW_.err ? OW_.err : '', ctvs: (ctvAll_()[a.d] || []), ctvOrders: Object.keys(r).filter(k => r[k].a === a.d && owner_(r[k]) !== a.d).map(k => Object.assign({ code: k, ctv: r[k].cn || String(owner_(r[k])).split('>')[1] }, r[k])).sort((x, y) => (x.ctv > y.ctv ? 1 : x.ctv < y.ctv ? -1 : x.amount - y.amount)) } : {};
   const bell_ = (typeof bellInfo_ === 'function' ? bellInfo_(a.uid) : null);
-  return Object.assign({ bell: bell_, name: a.name || a.d, d: a.d, ctv: !!a.ctv, parent: a.parent || '', sub: !a.ctv && !!a.sub, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, mix: !!a.mix, mixTxt: a.mix ? mixText_(a, rt0) : '', chk: chkView_(a), open: c.open !== false, hold: a.ctv ? (a.hold || a.cap || c.hold || 60) : (a.hold || c.hold || 60), days: [],
+  return Object.assign({ bell: bell_, svList: svList_(), sv: svu_()[a.uid] || '', svDirect: typeof otpDirectOn_ === 'function' && otpDirectOn_(), name: a.name || a.d, d: a.d, ctv: !!a.ctv, parent: a.parent || '', sub: !a.ctv && !!a.sub, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, mix: !!a.mix, mixTxt: a.mix ? mixText_(a, rt0) : '', chk: chkView_(a), open: c.open !== false, hold: a.ctv ? (a.hold || a.cap || c.hold || 60) : (a.hold || c.hold || 60), days: [],
     stock: { n: st.length, sum: sum_(st), bands, own: so.length ? { n: so.length, sum: sum_(so) } : null }, mine: mine_(r, a), now: Date.now(), undoMs: UNDO_MS }, sub);
 }
 function agentInfo(pin) {
@@ -315,7 +321,7 @@ function agentCheck(pin, codes) {
   // lâu sẽ chặn đại lý khác). Hỏng thì trả về 'wait' cho trạm cũ nhặt.
   if (direct) {
     let rows = null, loi = '';
-    try { rows = otpCheck_(direct.codes); } catch (e) { loi = String(e && e.message || e); }
+    try { rows = otpCheck_(direct.codes, svFor_(a.uid)); } catch (e) { loi = String(e && e.message || e); }
     lock.waitLock(30000);
     try { const c2 = chk_(), x = c2.q.find(y => y.id === direct.id);
       if (x) { if (rows && rows.length) chkDone_(c2, x, rows, Date.now()); else { x.st = 'wait'; delete x.rt; x.err = loi.slice(0, 120); } saveChk_(c2); }
@@ -372,6 +378,13 @@ function agentReturn(pin, codes) {
 }
 
 // đại lý (được bật CTV) lưu danh sách CTV của mình: tên, PIN, % TD/VTS, mức đơn (trong phạm vi của đại lý), lấy trộn, giữ tối đa, bật
+function agentSvSave(pin, sv) {
+  const a = agentByPin_(pin), u = svu_();
+  const v = String(sv == null ? '' : sv).trim().slice(0, 20);
+  if (!v) delete u[a.uid]; else u[a.uid] = v;
+  saveSvu_(u);
+  return { sv: v };
+}
 function agentCtvSave(pin, list) {
   const a = agentByPin_(pin); if (a.ctv || !a.sub) throw new Error('Tài khoản này không được tạo CTV');
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
@@ -407,14 +420,19 @@ function adminInfo(key) {
   admin_(key); const c = cfg_(); let name = '', r = res_(), st = null;
   try { const b = book_(); name = b.getName(); const s = b.getSheets()[0], v = readAll_(s); r = expire_(s, v); const x = stock_(v); st = { n: x.length, sum: x.reduce((t, o) => t + o.amount, 0) }; } catch (e) { name = 'Lỗi: ' + e.message; }
   let locked = []; try { const s2 = sheet_(), v2 = readAll_(s2); locked = v2.filter(r => /^KHOA /.test(String(r[7] || ''))).map(r => ({ code: String(r[1]).trim().toUpperCase(), amount: +r[2] || 0, at: String(r[7]).slice(5) })); } catch (e) { }
-  return { cfg: c, sheetName: name, stock: st, locked, res: Object.keys(r).filter(k => r[k].src !== 'o').map(k => Object.assign({ code: k }, r[k])).sort((a, b) => b.t - a.t), now: Date.now() };
+  return { cfg: c, svList: svList_(), svu: svu_(), svDirect: typeof otpDirectOn_ === 'function' && otpDirectOn_(), sheetName: name, stock: st, locked, res: Object.keys(r).filter(k => r[k].src !== 'o').map(k => Object.assign({ code: k }, r[k])).sort((a, b) => b.t - a.t), now: Date.now() };
+}
+function adminSvRefresh(key) {
+  admin_(key);
+  if (typeof otpServers !== 'function') throw new Error('Chưa cài otp.gs');
+  return { list: otpServers(true) };
 }
 function adminSave(key, c) {
   admin_(key);
   const agents = (c.agents || []).filter(a => a.d && a.pin).map(a => ({ name: String(a.name || a.d).trim(), d: String(a.d).trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'D').replace(/\s+/g, ''), pin: String(a.pin).trim(), rate: +String(a.rate).replace(',', '.') || 0, limit: +String(a.limit || 0).replace(/[^\d]/g, '') || 0, min: amt_(a.min), max: amt_(a.max), mix: !!a.mix, sub: !!a.sub, hold: (h => h && h < 5 ? 5 : Math.min(h, 1440))(Math.round(+String(a.hold || '').replace(/[^\d]/g, '') || 0)), on: a.on !== false }));
   const pins = agents.map(a => a.pin); if (new Set(pins).size !== pins.length) throw new Error('Hai đại lý trùng mã PIN');
   const cp = new Set(); Object.values(ctvAll_()).forEach(l => (l || []).forEach(t => cp.add(String(t.pin)))); const dup = agents.find(a => cp.has(a.pin)); if (dup) throw new Error('PIN của ' + dup.name + ' trùng PIN một CTV');
-  saveCfg_({ sheet: String(c.sheet || '').trim(), hold: Math.max(5, +c.hold || 60), open: c.open !== false, agents });
+  saveCfg_({ sheet: String(c.sheet || '').trim(), hold: Math.max(5, +c.hold || 60), open: c.open !== false, sv: String(c.sv == null ? '' : c.sv).trim().slice(0, 20), agents });
   return adminInfo(key);
 }
 // xóa hẳn 1 đại lý (cột D = d): chặn nếu còn đơn đang giữ; dọn luôn CTV + kho riêng của đại lý đó
