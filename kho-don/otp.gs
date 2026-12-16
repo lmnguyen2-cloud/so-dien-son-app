@@ -117,20 +117,41 @@ function otpCheckTest() {
   }
   fd['CodeBill'] = MA_THU.join('\n');
 
-  const r = otpFetch_(act, fd);
-  const code = r.getResponseCode();
+  // POST rồi đi theo chuyển hướng — kết quả nằm ở trang được chuyển tới,
+  // không nằm trong phản hồi 302. (core.js dùng fetch mặc định nên tự đi theo.)
+  let r = otpFetch_(act, fd);
+  let code = r.getResponseCode();
+  let loc = r.getAllHeaders()['Location'] || r.getAllHeaders()['location'] || '';
+  let msg = '';
+  if (code >= 300 && code < 400 && loc) {
+    const q = loc.indexOf('message=');
+    if (q >= 0) { try { msg = decodeURIComponent(loc.slice(q + 8).split('&')[0].replace(/\+/g, ' ')); } catch (e) { msg = loc.slice(q + 8); } }
+    const path = loc.replace(/^https?:\/\/[^/]+/i, '');
+    r = otpFetch_(path);
+    code = r.getResponseCode();
+  }
   const body = (code >= 200 && code < 300) ? r.getContentText() : '';
-  const loc = r.getAllHeaders()['Location'] || r.getAllHeaders()['location'] || '';
-  const rows = (body.match(/<tr[\s>]/gi) || []).length;
+
+  // bảng kết quả: mỗi dòng một mã, cột 5 = còn lại, cột 6 = trạng thái (như core.js)
+  const rows = [];
+  const trRe = /<tr[\s\S]*?<\/tr>/gi; let tr;
+  while ((tr = trRe.exec(body))) {
+    const cells = [];
+    const tdRe = /<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi; let td;
+    while ((td = tdRe.exec(tr[0]))) cells.push(td[1].replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim());
+    const ci = cells.findIndex(c => /^[A-Z]{2}\d{8,}$/.test(c));
+    if (ci >= 0) rows.push({ ma: cells[ci], con: cells[4] != null ? cells[4] : '', tt: cells[5] != null ? cells[5] : cells[cells.length - 1] });
+  }
 
   Logger.log([
-    'trang form: ' + page + '   →   POST ' + act + ' → ' + code + (loc ? ' chuyển tới ' + loc : ''),
+    'trang form: ' + page + '   →   POST ' + act + ' → ' + code,
     'các trường gửi đi: ' + Object.keys(fd).join(', '),
-    /account\/login/i.test(loc + body) ? '✗ BỊ ĐÁ VỀ LOGIN' : '✓ không bị đá về login',
-    'số dòng <tr> trong kết quả: ' + rows,
-    'có mã vừa hỏi trong kết quả: ' + (body.indexOf(MA_THU[0]) >= 0 ? 'CÓ ✓' : 'không'),
+    msg ? 'otpsms báo: ' + msg : '(không có thông điệp)',
+    /account\/login/i.test(body) ? '✗ BỊ ĐÁ VỀ LOGIN' : '✓ không bị đá về login',
+    'số mã đọc được từ bảng: ' + rows.length,
+    rows.length ? JSON.stringify(rows.slice(0, 5)) : '(bảng trống)',
     '',
-    '--- 600 ký tự đầu của phần thân ---',
-    body.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\s+/g, ' ').slice(0, 600)
+    rows.length ? '>>> CHẠY ĐƯỢC. Gọi thẳng otpsms từ máy chủ OK, bỏ được trạm. <<<'
+                : '>>> POST ok nhưng chưa đọc được bảng — gửi log này cho Claude. <<<'
   ].join('\n'));
 }
