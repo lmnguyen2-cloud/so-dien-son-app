@@ -16,7 +16,7 @@ function svFor_(uid) { const u = svu_(); if (u[uid] != null && u[uid] !== '') re
 function svList_() { return typeof otpSvList_ === 'function' ? otpSvList_() : []; }
 
 function res_() { return JSON.parse(P.getProperty('res') || '{}'); }
-function saveRes_(r) { P.setProperty('res', JSON.stringify(r)); }
+function saveRes_(r) { P.setProperty('res', JSON.stringify(r)); if (typeof cacheDrop_ === 'function') cacheDrop_('so'); }
 
 const APP_FNS = ['agentInfo', 'agentTake', 'agentDone', 'agentReturn', 'agentFinish', 'agentUndoDone', 'agentCheck', 'agentCheckView', 'agentStationPull', 'agentStationPush', 'agentCtvSave', 'agentOwnSave', 'agentSvSave'];
 const appFn_ = n => ({ agentInfo, agentTake, agentDone, agentReturn, agentFinish, agentUndoDone, agentCheck, agentCheckView, agentStationPull, agentStationPush, agentCtvSave, agentOwnSave })[n];
@@ -40,7 +40,9 @@ function sheet_() { return book_().getSheets()[0]; }
 // % khách theo tab "Bang %" (Thời gian · Khách · Tín dụng % · VTS %) — dòng mới nhất của mỗi khách
 const norm_ = x => String(x || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/Đ/g, 'D').replace(/\s+/g, '');
 // Cột E "Từ mệnh giá": nhiều dòng cùng khách + cùng Thời gian = 1 bộ mức theo mệnh giá (dòng cuối của khách quyết định bộ nào đang dùng)
-function rates_() { const s = book_().getSheetByName('Bang %'), o = {}; if (!s || s.getLastRow() < 2) return o;
+function rates_(mayCache) { if (mayCache) { const hit = cacheGet_('rt'); if (hit) return hit; }
+  const o2 = ratesRaw_(); if (mayCache) cachePut_('rt', o2); return o2; }
+function ratesRaw_() { const s = book_().getSheetByName('Bang %'), o = {}; if (!s || s.getLastRow() < 2) return o;
   const tk = x => x instanceof Date ? x.getTime() : String(x), num = x => x === '' || x == null ? null : +x;
   const v = s.getRange(2, 1, s.getLastRow() - 1, Math.max(4, Math.min(5, s.getLastColumn()))).getValues(), last = {};
   v.forEach(r => { const k = norm_(r[1]); if (k) last[k] = tk(r[0]); });
@@ -54,7 +56,9 @@ function parseDayCell_(x) { const t = String(x == null ? '' : x).trim(); if (!t)
   t.split(/[;|]/).reduce((L, p) => L.concat(p.split(/\s+(?=\d+(?:[.,]\d+)?(?:k|tr|triệu|trieu|m)(?:\s|$))/i)), []).forEach(part => { part = part.trim(); if (!part || isAmt(part)) return; let from = 0, rate = part; const m = part.match(/^(\S+)\s+(.+)$/); if (m && isAmt(m[1])) { from = amt_(m[1]); rate = m[2]; }
     const ab = rate.split('/'), td = pc(ab[0]), vts = ab.length > 1 ? pc(ab[1]) : td; if (td == null && vts == null) return; tiers.push({ from: from, td: td, vts: vts }); });
   if (!tiers.length) return null; tiers.sort((a, b) => a.from - b.from); return { tiers: tiers, td: tiers[0].td, vts: tiers[0].vts }; }
-function dayRates_() { const s = book_().getSheetByName('% theo ngay'), o = {}; if (!s || s.getLastRow() < 2) return o;
+function dayRates_(mayCache) { if (mayCache) { const hit = cacheGet_('dr'); if (hit) return hit; }
+  const o2 = dayRatesRaw_(); if (mayCache) cachePut_('dr', o2); return o2; }
+function dayRatesRaw_() { const s = book_().getSheetByName('% theo ngay'), o = {}; if (!s || s.getLastRow() < 2) return o;
   const v = s.getDataRange().getDisplayValues(), cols = {};
   (v[0] || []).forEach((h, j) => { const m = String(h).match(/^\s*(\d{1,2})\s*[\/.\-]\s*(\d{1,2})(?:\s*[\/.\-]\s*\d{2,4})?\s*$/), d1 = String(h).match(/^\s*(\d{1,2})\s*$/); if (j > 0) { if (m) cols[j] = (+m[1]) + '/' + (+m[2]); else if (d1) cols[j] = (+d1[1]) + '/' + todayKey_().split('/')[1]; } });
   for (let i = 1; i < v.length; i++) { const k = norm_(v[i][0]); if (!k) continue; Object.keys(cols).forEach(j => { const t = parseDayCell_(v[i][j]); if (t) (o[k] = o[k] || {})[cols[j]] = t; }); }
@@ -149,8 +153,51 @@ function expOwn_(r) { if (!OW_ || !OW_.s) return false; const c = cfg_(), now = 
     if (x.s === 'hold' && now - x.t > (x.h || c.hold || 60) * 60000) { const i = OW_.v.findIndex(row => String(row[1]).trim().toUpperCase() === code); if (i >= 0 && String(OW_.v[i][3]).trim()) { clearDI_(OW_.s, i); OW_.v[i][3] = ''; } delete r[code]; ch = true; }
     else if (x.s === 'done' && now - x.t > 3 * 86400000) { delete r[code]; ch = true; } });
   return ch; }
-function load_(a) { const s = sheet_(), v = readAll_(s), r = expire_(s, v); OW_ = null;
-  if (a.ctv || a.sub) { const u = ownAll_()[a.d]; if (u) { try { const os = openOwn_(u); OW_ = { s: os, v: readAll_(os), d: a.d, u: u }; if (expOwn_(r)) saveRes_(r); } catch (e) { OW_ = { err: e.message, d: a.d, u: u }; } } }
+// ===== Cache đọc sổ (15 giây) =====
+// Đọc sổ mất ~1 giây (mở sổ 0,5s + đọc 3876 dòng 0,5s), đọc cache mất 0,09s.
+// CHỈ dùng cho đường chỉ xem (agentInfo). Mọi đường có ghi — lấy đơn, trả đơn,
+// chốt, khóa mã — vẫn đọc sổ tươi trong khóa, nếu không thì chỉ số dòng có thể
+// lệch (anh chèn lô mới) và clearDI_ xóa nhầm dòng người khác.
+// Tắt khẩn cấp: đặt thuộc tính CACHE_OFF = 1.
+const CACHE_S = 15;
+function cacheOn_() { return P.getProperty('CACHE_OFF') !== '1'; }
+function bookId_() { const c = cfg_(), m = String(c.sheet || '').match(/\/d\/([a-zA-Z0-9_-]{20,})/) || String(c.sheet || '').match(/^([a-zA-Z0-9_-]{20,})$/); return m ? m[1].slice(-12) : 'x'; }
+function cKey_(id) { return 'c3_' + bookId_() + '_' + id; }
+function cachePut_(id, data) {
+  if (!cacheOn_()) return;
+  try { const str = JSON.stringify(data), c = CacheService.getScriptCache(), o = {}; let n = 0;
+    for (let i = 0; i < str.length; i += 90000) { o[cKey_(id) + '_' + n] = str.slice(i, i + 90000); n++; }
+    if (n > 10) return;   // quá to thì bỏ qua, khỏi nhét đầy cache
+    o[cKey_(id) + '_n'] = String(n);
+    c.putAll(o, CACHE_S);
+  } catch (e) {}
+}
+function cacheGet_(id) {
+  if (!cacheOn_()) return null;
+  try { const c = CacheService.getScriptCache(), n = +c.get(cKey_(id) + '_n'); if (!n) return null;
+    const ks = []; for (let i = 0; i < n; i++) ks.push(cKey_(id) + '_' + i);
+    const g = c.getAll(ks); let str = '';
+    for (let i = 0; i < n; i++) { if (g[ks[i]] == null) return null; str += g[ks[i]]; }   // thiếu mảnh = bỏ
+    return JSON.parse(str);
+  } catch (e) { return null; }
+}
+function cacheDrop_(id) { try { CacheService.getScriptCache().remove(cKey_(id) + '_n'); } catch (e) {} }
+// Có đơn nào tới hạn tự trả về kho / hết đời chưa? Có thì phải đọc sổ tươi,
+// vì expire_ còn phải xóa tên ở cột D.
+function expireDue_() {
+  const c = cfg_(), r = res_(), now = Date.now();
+  return Object.keys(r).some(k => { const x = r[k];
+    return (x.s === 'hold' && now - x.t > (x.h || c.hold || 60) * 60000) || (x.s === 'done' && now - x.t > 3 * 86400000); });
+}
+
+function load_(a, mayCache) { const s = sheet_(); let v = null, r = null;
+  if (mayCache && !expireDue_()) { const cv = cacheGet_('so'); if (cv) { v = cv; r = res_(); } }
+  if (!v) { v = readAll_(s); r = expire_(s, v); cachePut_('so', v); }
+  OW_ = null;
+  if (a.ctv || a.sub) { const u = ownAll_()[a.d]; if (u) { try { const os = openOwn_(u);
+    let ov = mayCache ? cacheGet_('ow' + a.d) : null;
+    if (!ov) { ov = readAll_(os); cachePut_('ow' + a.d, ov); }
+    OW_ = { s: os, v: ov, d: a.d, u: u }; if (expOwn_(r)) saveRes_(r); } catch (e) { OW_ = { err: e.message, d: a.d, u: u }; } } }
   return { s, v, r }; }
 function stockO_(v) { if (!OW_ || !OW_.v) return []; const son = new Set(v.map(row => String(row[1]).trim().toUpperCase()));
   return stock_(OW_.v).filter(o => !son.has(o.code)).map(o => Object.assign(o, { src: 'o' })); }
@@ -210,19 +257,19 @@ function pickSet_(items, target, k) {
 function mine_(r, a) { return Object.keys(r).filter(c => owner_(r[c]) === a.uid).map(c => Object.assign({ code: c }, r[c], a.ctv ? { p: r[c].pc } : {})).sort((x, y) => x.amount - y.amount); }
 // danh sách % theo ngày lô của đại lý (hiện trên trang đại lý), mới nhất trước
 function dayList_(a) { try { if (a.ctv) return []; const dr = dayRates_()[a.d] || {}; return Object.keys(dr).sort((x, y) => { const p = z => z.split('/').map(Number); const A = p(x), B = p(y); return (B[1] * 100 + B[0]) - (A[1] * 100 + A[0]); }).slice(0, 8).map(k => ({ d: k, tiers: dr[k].tiers })); } catch (e) { return []; } }
-function view_(a, s, v, r) {
+function view_(a, s, v, r, mayCache) {
   const c = cfg_(), so = stockO_(v).filter(o => inBand_(a, o.amount)), st = stock_(v).filter(o => inBand_(a, o.amount)).concat(so);
   const bands = [[0, 500000, '≤500K'], [500000, 1000000, '500K–1Tr'], [1000000, 2000000, '1Tr–2Tr'], [2000000, 4000000, '2Tr–4Tr'], [4000000, 1e12, '>4Tr']]
     .map(b => { const x = st.filter(o => o.amount >= b[0] && o.amount < b[1]); return { t: b[2], n: x.length, sum: x.reduce((t, o) => t + o.amount, 0) }; });
-  const rt0 = (a.ctv ? null : (dayRates_()[a.d] || {})[todayKey_()]) || rates_()[a.d] || {}, rt = a.ctv ? { td: a.own.td, vts: a.own.vts, tiers: [{ from: 0, td: a.own.td, vts: a.own.vts }] } : rt0;
+  const rt0 = (a.ctv ? null : (dayRates_(mayCache)[a.d] || {})[todayKey_()]) || rates_(mayCache)[a.d] || {}, rt = a.ctv ? { td: a.own.td, vts: a.own.vts, tiers: [{ from: 0, td: a.own.td, vts: a.own.vts }] } : rt0;
   const sub = !a.ctv && a.sub ? { ownLink: OW_ ? OW_.u : '', ownErr: OW_ && OW_.err ? OW_.err : '', ctvs: (ctvAll_()[a.d] || []), ctvOrders: Object.keys(r).filter(k => r[k].a === a.d && owner_(r[k]) !== a.d).map(k => Object.assign({ code: k, ctv: r[k].cn || String(owner_(r[k])).split('>')[1] }, r[k])).sort((x, y) => (x.ctv > y.ctv ? 1 : x.ctv < y.ctv ? -1 : x.amount - y.amount)) } : {};
   const bell_ = (typeof bellInfo_ === 'function' ? bellInfo_(a.uid) : null);
   return Object.assign({ bell: bell_, svList: svList_(), sv: svu_()[a.uid] || '', svDirect: typeof otpDirectOn_ === 'function' && otpDirectOn_(), name: a.name || a.d, d: a.d, ctv: !!a.ctv, parent: a.parent || '', sub: !a.ctv && !!a.sub, rate: +a.rate || 0, td: rt.td, vts: rt.vts, tiers: rt.tiers || [], limit: +a.limit || 0, min: a.min || 0, max: a.max || 0, mix: !!a.mix, mixTxt: a.mix ? mixText_(a, rt0) : '', chk: chkView_(a), open: c.open !== false, hold: a.ctv ? (a.hold || a.cap || c.hold || 60) : (a.hold || c.hold || 60), days: [],
     stock: { n: st.length, sum: sum_(st), bands, own: so.length ? { n: so.length, sum: sum_(so) } : null }, mine: mine_(r, a), now: Date.now(), undoMs: UNDO_MS }, sub);
 }
 function agentInfo(pin) {
-  const a = agentByPin_(pin), { s, v, r } = load_(a);
-  return view_(a, s, v, r);
+  const a = agentByPin_(pin), { s, v, r } = load_(a, true);   // true = được đọc cache
+  return view_(a, s, v, r, true);
 }
 function agentTake(pin, q) {
   const a = agentByPin_(pin), c = cfg_();
@@ -437,6 +484,7 @@ function adminSvRefresh(key) {
   return { list: otpServers(true) };
 }
 function adminSave(key, c) {
+  if (typeof cacheDrop_ === 'function') { cacheDrop_('so'); cacheDrop_('rt'); cacheDrop_('dr'); }
   admin_(key);
   const agents = (c.agents || []).filter(a => a.d && a.pin).map(a => ({ name: String(a.name || a.d).trim(), d: String(a.d).trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'D').replace(/\s+/g, ''), pin: String(a.pin).trim(), rate: +String(a.rate).replace(',', '.') || 0, limit: +String(a.limit || 0).replace(/[^\d]/g, '') || 0, min: amt_(a.min), max: amt_(a.max), mix: !!a.mix, sub: !!a.sub, hold: (h => h && h < 5 ? 5 : Math.min(h, 1440))(Math.round(+String(a.hold || '').replace(/[^\d]/g, '') || 0)), on: a.on !== false }));
   const pins = agents.map(a => a.pin); if (new Set(pins).size !== pins.length) throw new Error('Hai đại lý trùng mã PIN');
@@ -454,7 +502,7 @@ function adminDelete(key, d) {
     const cv = ctvAll_(); if (cv[ag.d]) { delete cv[ag.d]; P.setProperty('ctv', JSON.stringify(cv)); }
     const ow = ownAll_(); if (ow[ag.d]) { delete ow[ag.d]; P.setProperty('own', JSON.stringify(ow)); }
     return adminInfo(key);
-  } finally { lock.releaseLock(); }
+  } finally { if (typeof cacheDrop_ === 'function') cacheDrop_('so'); lock.releaseLock(); }
 }
 function adminRelease(key, codes) {
   admin_(key); const lock = LockService.getScriptLock(); lock.waitLock(30000);
@@ -474,7 +522,7 @@ function adminLock(key, codes) {
       const i = hit[0], r = v[i]; if (String(r[3]).trim()) { bad.push(String(r[1]).trim() + ' (đã có tên ở cột D)'); return; } if (String(r[7] == null ? '' : r[7]).trim()) { bad.push(String(r[1]).trim() + ' (cột H đã có: ' + String(r[7]).trim() + ')'); return; }
       s.getRange(i + 1, 8).setValue(tag); v[i][7] = tag; ok.push(String(r[1]).trim().toUpperCase()); });
     return Object.assign(adminInfo(key), { lockOk: ok, lockBad: bad });
-  } finally { lock.releaseLock(); }
+  } finally { if (typeof cacheDrop_ === 'function') cacheDrop_('so'); lock.releaseLock(); }
 }
 function adminUnlock(key, codes) {
   admin_(key); const lock = LockService.getScriptLock(); lock.waitLock(30000);
