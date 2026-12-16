@@ -59,6 +59,12 @@ public class MainActivity extends Activity {
     coreJs = readAsset("core.js");
     try (InputStream in = getAssets().open("tram.js")) { java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) > 0) bo.write(buf, 0, n); tramJs = bo.toString("UTF-8"); } catch (Exception e) { tramJs = ""; }
     getWindow().setStatusBarColor(Color.parseColor("#0F7A55"));
+    // Android 13+ cần xin quyền thông báo thì thông báo "Trạm check đang bật"
+    // mới hiện. Không có quyền thì dịch vụ vẫn chạy, chỉ là không thấy báo.
+    if (Build.VERSION.SDK_INT >= 33
+        && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      try { requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 91); } catch (Exception e) {}
+    }
 
     LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
     FrameLayout frame = new FrameLayout(this);
@@ -279,6 +285,9 @@ public class MainActivity extends Activity {
     }
     @JavascriptInterface public void keepOn(boolean on) {
       runOnUiThread(() -> { if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); });
+      // Trạm bật thì giữ tiến trình sống bằng dịch vụ chạy trước, để Android
+      // không dẹp app giữa chừng làm trạm ngưng hỏi việc.
+      StationService.set(MainActivity.this, on);
     }
     @JavascriptInterface public void progress(String t) { toSo("__sdsProgress", org.json.JSONObject.quote(t)); }
     @JavascriptInterface public void done(String json) { toSo("__sdsDone", json); }

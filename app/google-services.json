@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "317671799987",
+    "project_id": "appthuho",
+    "storage_bucket": "appthuho.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:317671799987:android:b038160ec33b973e9cc4c6",
+        "android_client_info": {
+          "package_name": "vn.sodienson"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyARbIKojzdNo2ZVTP_CP3thO2IyhF-Ubhc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
