@@ -41,7 +41,11 @@ function book_() {
   return b;
 }
 const norm_ = x => String(x == null ? '' : x).trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/Đ/g, 'D').replace(/\s+/g, '');
-function agents_() {
+function agents_(mayCache) {
+  if (mayCache) { const hit = cacheGet_('ag'); if (hit) return hit; }
+  const o = agentsRaw_(); if (mayCache) cachePut_('ag', o); return o;
+}
+function agentsRaw_() {
   const s = book_().getSheetByName('Dai ly'), n = s.getLastRow();
   if (n < 2) return [];
   return s.getRange(2, 1, n - 1, 5).getValues().filter(r => r[1] !== '' || r[0] !== '').map(r => ({
@@ -71,7 +75,7 @@ function kyKey_(k) { const m = String(k).match(/(\d{1,2})\/(\d{4})/); return m ?
 function agentByPin_(pin) {
   pin = String(pin || '').trim();
   if (!pin) throw new Error('Nhập mã PIN');
-  const a = agents_().find(x => x.pin === pin);
+  const a = agents_(true).find(x => x.pin === pin);
   if (!a || !a.on) throw new Error('Mã PIN không đúng hoặc đã bị khóa');
   return a;
 }
@@ -81,7 +85,16 @@ function routeTab_() { const b = book_(); let s = b.getSheetByName('Tuyen'); if 
 const INBOX_HEAD = ['Thời gian', 'Nguồn', 'Lô', 'Mã KH', 'Số tiền', 'Đại lý', 'Anh nhận'];
 function inboxTab_() { const b = book_(); let s = b.getSheetByName('Lo gui'); if (!s) { s = b.insertSheet('Lo gui'); s.getRange(1, 1, 1, 7).setValues([INBOX_HEAD]).setFontWeight('bold'); s.setFrozenRows(1); s.getRange('A:D').setNumberFormat('@'); s.getRange('G:G').setNumberFormat('@'); } return s; }
 function lotDay_() { const m = Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy').split('/'); return +m[0] + '.' + +m[1] + '.' + m[2].slice(2); }
-function routes_(src) { const s = routeTab_(), n = s.getLastRow(), m = {}; if (n < 2) return m;
+// Đọc cả tab của một đại lý, có thể lấy từ cache (chỉ cho đường chỉ xem)
+function rowsOf_(src, mayCache) {
+  if (mayCache) { const hit = cacheGet_('rw' + src); if (hit) return hit; }
+  const v = rows_(agentTab_(src)); if (mayCache) cachePut_('rw' + src, v); return v;
+}
+function routes_(src, mayCache) {
+  if (mayCache) { const hit = cacheGet_('rt' + src); if (hit) return hit; }
+  const o = routesRaw_(src); if (mayCache) cachePut_('rt' + src, o); return o;
+}
+function routesRaw_(src) { const s = routeTab_(), n = s.getLastRow(), m = {}; if (n < 2) return m;
   s.getRange(2, 1, n - 1, 6).getValues().forEach(r => { if (src && norm_(r[0]) !== src) return; const c = String(r[3]).trim().toUpperCase(); if (c) m[c] = { t: String(r[1]).trim(), o: +r[2] || 0, name: String(r[4]).trim(), addr: String(r[5]).trim() }; }); return m; }
 // chép Tuyến + Thứ tự từ tab Tuyen sang tab cước của đại lý (cột O, P) để anh xem ngay trên tab đó
 function mirror_(src) {
@@ -108,9 +121,9 @@ function layout_(src, ky, keep) {
   const f = fixed_(); if (!f.includes(src)) { f.push(src); P.setProperty('fixed', JSON.stringify(f)); }
   return out.length;
 }
-function view_(a, ky) {
-  const s = agentTab_(a.src), v = rows_(s); ky = ky || curKy_(v);
-  const list = [], R = routes_(a.src);
+function view_(a, ky, mayCache) {
+  const v = rowsOf_(a.src, mayCache); ky = ky || curKy_(v);
+  const list = [], R = routes_(a.src, mayCache);
   v.forEach((r, i) => { if (kyTxt_(r[0]) !== ky || !String(r[1]).trim()) return; const wo = wasOwe_(r), owe = r[4] === OWE, done = r[4] === DONE;
     // khách nợ: luôn hiện (kể cả sổ tổng đã làm / cước về 0) tới khi đại lý bấm Đã thu; đã thu + sổ tổng đã làm → ẩn
     if (wo && done && soPaidNote_(r)) return;
@@ -208,12 +221,68 @@ function findRow_(s, ky, code) {
   for (let i = 0; i < v.length; i++) if (kyTxt_(v[i][0]) === ky && String(v[i][1]).trim().toUpperCase() === code) return { i: i + 2, r: v[i] };
   throw new Error('Không thấy mã ' + code);
 }
-function locked_(fn) { const l = LockService.getScriptLock(); l.waitLock(20000); try { return fn(); } finally { l.releaseLock(); } }
+// ===== Cache 15 giây cho đường CHỈ XEM =====
+// Đo 16/12: đọc tab Dai ly 762 ms · rows_ tab TRI (2147 dòng) 408 ms · routes_ 500 ms.
+// Mọi lệnh có GHI đều đi qua locked_, và locked_ tăng số đời cache khi xong —
+// nên vừa ghi xong là cache cũ hết hiệu lực ngay, không cần nhớ xóa từng chỗ.
+// JSON làm mất kiểu Date (cột Kỳ, Giờ thu), nên phải gói lại và trả đúng kiểu.
+// Tắt khẩn cấp: thuộc tính CACHE_OFF = 1.
+const CACHE_S = 15;
+function cacheOn_() { return P.getProperty('CACHE_OFF') !== '1'; }
+function cGen_() { return P.getProperty('cgen') || '0'; }
+function cBump_() { try { P.setProperty('cgen', String((+cGen_() || 0) + 1)); } catch (e) {} }
+function cKey_(id) { return 'td' + cGen_() + '_' + id; }
+function cachePut_(id, data) {
+  if (!cacheOn_()) return;
+  try {
+    const str = JSON.stringify(data, function (k, v) { const raw = this[k]; return raw instanceof Date ? { __d: raw.getTime() } : v; });
+    const c = CacheService.getScriptCache(), o = {}; let n = 0;
+    for (let i = 0; i < str.length; i += 90000) { o[cKey_(id) + '_' + n] = str.slice(i, i + 90000); n++; }
+    if (n > 10) return;
+    o[cKey_(id) + '_n'] = String(n);
+    c.putAll(o, CACHE_S);
+  } catch (e) {}
+}
+function cacheGet_(id) {
+  if (!cacheOn_()) return null;
+  try {
+    const c = CacheService.getScriptCache(), n = +c.get(cKey_(id) + '_n'); if (!n) return null;
+    const ks = []; for (let i = 0; i < n; i++) ks.push(cKey_(id) + '_' + i);
+    const g = c.getAll(ks); let str = '';
+    for (let i = 0; i < n; i++) { if (g[ks[i]] == null) return null; str += g[ks[i]]; }
+    return JSON.parse(str, function (k, v) { return (v && typeof v === 'object' && typeof v.__d === 'number') ? new Date(v.__d) : v; });
+  } catch (e) { return null; }
+}
+
+function locked_(fn) { const l = LockService.getScriptLock(); l.waitLock(20000); try { return fn(); } finally { cBump_(); l.releaseLock(); } }
 function admin_(b) { if (String(b.key || '') !== MA_QUAN_LY) throw new Error('Sai mã quản lý'); }
+
+// Chạy nền 5 phút/lần. Cài một lần: chạy setupSync() trong trình soạn thảo.
+function syncTick() { try { locked_(() => sync_(true)); } catch (e) { P.setProperty('syncErr', String(e && e.message || e)); } }
+function setupSync() {
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'syncTick') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('syncTick').timeBased().everyMinutes(5).create();
+  syncTick();
+  Logger.log('Đã đặt đồng bộ sổ tổng 5 phút/lần chạy nền.' + String.fromCharCode(10) + (P.getProperty('syncInfo') || ''));
+}
 
 const API = {
   // ----- đại lý -----
-  login(b) { const a = agentByPin_(b.pin); try { locked_(() => sync_(false)); } catch (e) { } return view_(a, b.ky); },
+  // sync_ (đối chiếu sổ tổng) nặng ~4 giây và chẳng liên quan tới người đang bấm,
+  // nên đẩy sang trình kích hoạt syncTick chạy nền 5 phút/lần. Chỉ khi nền chết
+  // quá 30 phút thì login mới gánh — để không bao giờ im lặng ngừng đối chiếu.
+  login(b) {
+    const a = agentByPin_(b.pin);
+    // Nhớ cả lần THỬ, không chỉ lần chạy được: sync_ thoát sớm khi chưa có link
+    // sổ tổng hoặc lỗi, lúc đó syncAt không đổi — không nhớ thì login nào cũng
+    // rơi vào nhánh này, vừa chậm vừa xóa sạch cache.
+    const now = Date.now();
+    if (now - (+P.getProperty('syncAt') || 0) > 30 * 60 * 1000 && now - (+P.getProperty('syncTry') || 0) > 30 * 60 * 1000) {
+      P.setProperty('syncTry', String(now));
+      try { locked_(() => sync_(true)); } catch (e) { }
+    }
+    return view_(a, b.ky, true);
+  },
   done(b) {
     const a = agentByPin_(b.pin);
     return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code);
@@ -360,7 +429,7 @@ const API = {
   syncSo(b) { admin_(b); return locked_(() => sync_(true)); },
   adminInfo(b) {
     admin_(b); const bk = book_(); try { locked_(() => sync_(false)); } catch (e) { }
-    const sum = agents_().map(a => { const v = view_(a); v.rows = v.rows.filter(r => !r.paid); const d = v.rows.filter(r => r.done);
+    const sum = agents_(true).map(a => { const v = view_(a, null, true); v.rows = v.rows.filter(r => !r.paid); const d = v.rows.filter(r => r.done);
       const today = Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy'), td = d.filter(r => r.at.slice(0, 10) === today), ap = v.rows.filter(r => !r.done && r.appt);
       let last = null; try { last = JSON.parse(P.getProperty('last_' + a.src) || 'null'); } catch (e) { }
       return { name: a.name, src: a.src, phone: a.phone, pin: a.pin, on: a.on, ky: v.ky, n: v.rows.length, sum: v.rows.reduce((t, r) => t + r.amount, 0), dn: d.length, dsum: d.reduce((t, r) => t + r.amount, 0),
