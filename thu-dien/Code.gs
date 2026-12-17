@@ -282,7 +282,7 @@ function setupSync() {
   ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'syncTick') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('syncTick').timeBased().everyMinutes(10).create();
   syncTick();
-  Logger.log('Đã đặt đồng bộ sổ tổng 5 phút/lần chạy nền.' + String.fromCharCode(10) + (P.getProperty('syncInfo') || ''));
+  Logger.log('Đã đặt đồng bộ sổ tổng 10 phút/lần, chỉ chạy trong 5h–21h.' + String.fromCharCode(10) + (P.getProperty('syncInfo') || ''));
 }
 
 const API = {
