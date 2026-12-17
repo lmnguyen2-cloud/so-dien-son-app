@@ -88,6 +88,14 @@ function mixText_(a, rt) { const cuts = cuts_(rt), out = [];
     if (hi && hi <= lo) continue; if (a.max && lo > a.max) continue; const g0 = Math.max(grp_(lo), 1), g1 = hi ? grp_(hi - 1) : g0 + 2, gs = [];
     for (let g = g0; g <= g1 && gs.length < 10; g++) gs.push(g + 'xx'); out.push(gs.join('·') + (hi ? '' : '…')); }
   return out.join(' | '); }
+// VTS lấy trộn (17/12, anh duyệt): đơn từ 0 tới 2.000k ghép thoải mái mọi mệnh giá, không bắt đủ bộ; đơn trên 2.000k vẫn theo luật trộn cũ
+const VTS_FREE_MAX = 2000000;
+function vtsMix_(pool, target, cuts, k) {
+  const low = pool.filter(o => o.amount <= VTS_FREE_MAX), high = pool.filter(o => o.amount > VTS_FREE_MAX);
+  const f = low.length ? pickSet_(low, target, k) : [];
+  if (f.length || !high.length) return f;
+  return mixPick_(high, target, cuts, k);
+}
 function mixPick_(pool, target, cuts, k) {
   const sum = x => x.reduce((t, o) => t + o.amount, 0), by = {};
   pool.forEach(o => { const b = brk_(cuts, o.amount), g = grp_(o.amount); ((by[b] = by[b] || {})[g] = by[b][g] || []).push(o); });
@@ -291,7 +299,7 @@ function agentTake(pin, q) {
     if (a.mix) { // lấy trộn: dải tự chọn nới ra trọn mức
       if (lo) { const b = brk_(cuts, lo); lo = b ? cuts[b - 1] : 0; } if (hi) { const b = brk_(cuts, hi); hi = b < cuts.length ? cuts[b] - 1 : 0; } }
     const okO = o => !r[o.code] && inBand_(a, o.amount) && (!lo || o.amount >= lo) && (!hi || o.amount <= hi);
-    const pool = stock_(v).filter(okO), opool = stockO_(v).filter(okO), pk0 = (P1, T, K) => a.mix ? mixPick_(P1, T, cuts, K) : pickSet_(P1, T, K), pk = (P1, T, K) => { // ưu tiên đơn lô ngày cũ: gộp dần từng ngày lô từ cũ tới mới, lấy nhóm cũ nhất cho được bộ tốt như cả kho
+    const pool = stock_(v).filter(okO), opool = stockO_(v).filter(okO), pk0 = (P1, T, K) => !a.mix ? pickSet_(P1, T, K) : String(ty || '').toUpperCase() === 'VTS' ? vtsMix_(P1, T, cuts, K) : mixPick_(P1, T, cuts, K), pk = (P1, T, K) => { // ưu tiên đơn lô ngày cũ: gộp dần từng ngày lô từ cũ tới mới, lấy nhóm cũ nhất cho được bộ tốt như cả kho
       const full = pk0(P1, T, K), best = sum_(full); if (!full.length) return full; const ages = Array.from(new Set(P1.map(o => lotAge_(o.lot)))).sort((x, y) => x - y); if (ages.length < 2) return full;
       for (let i = 0; i < ages.length - 1; i++) { const sub = pk0(P1.filter(o => lotAge_(o.lot) <= ages[i]), T, K); if (sub.length && sum_(sub) >= best) return sub; } return full; };
     let pick = pk(pool, target, k);   // ưu tiên kho anh Sơn
