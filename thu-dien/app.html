@@ -71,7 +71,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 <div class="wrap">
   <!-- Đăng nhập -->
   <div id="v-login" class="card" style="margin-top:24px">
-    <h1>Thu Điện <small class="ver">2.10</small></h1>
+    <h1>Thu Điện <small class="ver">2.11</small></h1>
     <p class="muted" style="margin:0">Nhập mã PIN anh Sơn cấp. Máy sẽ nhớ cho lần sau.</p>
     <input id="pin" inputmode="numeric" autocomplete="off" placeholder="Mã PIN" style="font-size:22px;letter-spacing:4px;text-align:center">
     <button class="btn" id="go">Vào</button>
@@ -80,10 +80,11 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 
   <!-- Danh sách -->
   <div id="v-main" hidden>
-    <div class="top"><div><div class="muted">Kỳ <span id="ky"></span> · Thu Điện <span class="ver2">2.10</span></div><h1 id="who" style="margin:0"></h1></div>
+    <div class="top"><div><div class="muted">Kỳ <span id="ky"></span> · Thu Điện <span class="ver2">2.11</span></div><h1 id="who" style="margin:0"></h1></div>
       <div class="row" style="flex:0 0 auto"><button class="icon" id="open-rep" aria-label="Báo cáo">📊</button><button class="icon" id="reload" aria-label="Tải lại">⟳</button><button class="icon" id="open-set" aria-label="Cài đặt">⚙</button></div></div>
     <div id="ck-bar" hidden></div>
 <div id="vtp-bar" hidden></div>
+<button class="btn ghost" id="prev-btn" hidden style="width:100%;margin:6px 0;min-height:44px;justify-content:space-between;background:#fef3c7;border-color:#f59e0b;color:#92400e"></button>
     <div class="rt-tabs"><button class="btn" id="m-route">🧭 Đi tuyến</button><button class="btn ghost" id="m-list">📋 Danh sách</button></div>
     <div id="v-route" hidden>
       <div id="rt-pick"><div class="routes" id="rt-list"></div></div>
@@ -133,6 +134,11 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 </div></div>
 
 <!-- Báo cáo -->
+<div class="sheet" id="sh-prev" hidden><div>
+  <div class="top"><div><h2 style="margin:0">Nợ kỳ trước</h2><div class="muted" id="pv-sub"></div></div><button class="icon" data-close>✕</button></div>
+  <input id="pv-q" placeholder="Tìm: 5 số cuối, tên, địa chỉ" autocomplete="off">
+  <div id="pv-msg"></div><div class="list" id="pv-list"></div>
+</div></div>
 <div class="sheet" id="sh-rep" hidden><div>
   <div class="top"><h2 style="margin:0">Báo cáo thu theo ngày</h2><button class="icon" data-close>✕</button></div>
   <div class="stats"><div class="stat ok"><small id="r-td-n">Hôm nay</small><b id="r-td"></b></div><div class="stat"><small id="r-7-n">7 ngày</small><b id="r-7"></b></div></div>
@@ -219,10 +225,10 @@ function render(){if(!V)return;applyQueue(V);ckLoad();setTimeout(ckBar,0);
   $('paid-note').textContent=V.hiddenPaid?`Đã ẩn ${V.hiddenPaid} mã khách đã thanh toán (theo sổ tổng của anh Sơn).`:'';
   msg('queue-msg',Q.length?`Còn ${Q.length} thao tác chưa gửi được (mất mạng) — app tự gửi lại khi có mạng.`:'','err')}
 async function login(p){msg('login-msg','Đang vào…','okm');
-  try{const v=await call('login',{pin:p});PIN=p;ls.set('pin',p);V=v;ls.set('view',v);$('v-login').hidden=true;$('v-main').hidden=false;msg('login-msg','');modeUI();render();syncAlarms();shiftUI()}
+  try{const v=await call('login',{pin:p});PIN=p;ls.set('pin',p);V=v;ls.set('view',v);$('v-login').hidden=true;$('v-main').hidden=false;msg('login-msg','');modeUI();render();syncAlarms();shiftUI();pvBtn();pvLoad(true)}
   catch(e){msg('login-msg',e.message)}}
 async function reload(quiet){if(!PIN)return;if(!quiet)msg('main-msg','Đang tải…','okm');
-  try{await flush();const v=await call('login',{pin:PIN});V=v;ls.set('view',v);render();syncAlarms();if(!quiet)msg('main-msg','')}
+  try{await flush();const v=await call('login',{pin:PIN});V=v;ls.set('view',v);render();syncAlarms();pvLoad(true);if(!quiet)msg('main-msg','')}
   catch(e){if(!quiet)msg('main-msg',e.message+(V?' — đang xem danh sách đã lưu trên máy.':''))}}
 async function flush(){while(Q.length){const o=Q[0];try{const v=await call(o.a,{pin:PIN,ky:o.ky,code:o.code,name:o.name,lat:o.lat,lng:o.lng,when:o.when,note:o.note,addr:o.addr});V=v;ls.set('view',v)}catch(e){if(/kết nối|mạng|lỗi \d/i.test(e.message))throw e}Q.shift();ls.set('queue',Q)}render()}
 setInterval(()=>{if(Q.length)flush().catch(()=>{})},30000);
@@ -429,6 +435,18 @@ function repRender(){if(!REP)return;const rows=repRows(),by={};rows.forEach(r=>(
 ['r-from','r-to','r-min','r-max','r-q'].forEach(id=>$(id).addEventListener('input',()=>{if(id==='r-from'||id==='r-to')document.querySelectorAll('#r-quick button').forEach(b=>b.setAttribute('aria-pressed','false'));repRender()}));
 ['r-min','r-max'].forEach(id=>$(id).addEventListener('change',()=>{const n=numIn($(id).value);$(id).value=n==null?'':dots(n)}));
 $('r-quick').onclick=e=>{const b=e.target.closest('button');if(b)repQuick(b.dataset.q)};
+/* ---------- Nợ kỳ trước: nhà chưa thu của kỳ vừa đóng, đại lý thu bù ---------- */
+let PV=ls.get('prev',null);const nqp=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
+function pvBtn(){const b=$('prev-btn');if(!b)return;const p=PV&&PV.prev;if(!p||!p.n){b.hidden=true;return}b.hidden=false;b.innerHTML=`<span>📌 Nợ kỳ ${esc(p.ky)} · ${p.n} nhà</span><b>${dots(p.sum)}</b>`}
+function pvRender(){const p=PV&&PV.prev;if(!p)return;const q=nqp($('pv-q').value.trim());$('pv-sub').textContent=`Kỳ ${p.ky||'—'} · còn ${p.n} nhà · ${dots(p.sum)}`;
+  const rs=p.rows.filter(r=>!q||r.code.toLowerCase().includes(q)||nqp(r.name).includes(q)||nqp(r.addr).includes(q)||nqp(r.route).includes(q)).sort((a,b)=>(a.done-b.done)||(a.route||'').localeCompare(b.route||'')||((a.ord||1e9)-(b.ord||1e9)));
+  $('pv-list').innerHTML=rs.length?rs.map(r=>`<div class="item${r.done?' done':''}" style="cursor:default"><div style="flex:1;min-width:0"><div class="c">${esc(r.code.slice(-5))} · ${esc(r.name||'(chưa có tên)')}</div><div class="muted">${esc(r.addr||'')}${r.route?' · '+esc(r.route):''}${r.done?' · đã thu '+esc(r.at):''}</div></div><div style="text-align:right;flex:0 0 auto"><b>${dots(r.amount)}</b><br><button class="btn${r.done?' ghost':''}" data-pv="${esc(r.code)}" data-k="${esc(r.ky)}" data-d="${r.done?1:0}" style="min-height:40px;padding:6px 12px">${r.done?'Hoàn tác':'✓ Đã thu'}</button></div></div>`).join(''):'<p class="muted">Không có nhà nào.</p>'}
+async function pvLoad(quiet){if(!PIN)return;try{PV=await call('prev',{pin:PIN});ls.set('prev',PV);pvBtn();if(!$('sh-prev').hidden)pvRender()}catch(e){if(!quiet)msg('pv-msg',e.message)}}
+$('prev-btn').onclick=()=>{$('sh-prev').hidden=false;msg('pv-msg','');pvRender();pvLoad(true)};
+$('pv-q').oninput=pvRender;
+$('pv-list').addEventListener('click',async e=>{const b=e.target.closest('[data-pv]');if(!b)return;b.disabled=true;
+  try{PV=await call(b.dataset.d==='1'?'prevUndo':'prevDone',{pin:PIN,ky:b.dataset.k,code:b.dataset.pv});ls.set('prev',PV);pvBtn();pvRender();msg('pv-msg','')}
+  catch(err){b.disabled=false;msg('pv-msg',/kết nối|mạng|lỗi \d/i.test(err.message)?'Mất mạng — chưa lưu được, thử lại khi có mạng.':err.message)}});
 $('open-rep').onclick=async()=>{$('sh-rep').hidden=false;msg('r-msg','Đang tải…','okm');
   try{REP=await call('report',{pin:PIN,limit:400});const today=stamp(new Date()).slice(0,10),wk=Date.now()-7*864e5;
     const td=REP.days.find(d=>d.day===today)||{n:0,sum:0},w=REP.days.filter(d=>apMs(d.day+' 23:59')>=wk);
@@ -590,7 +608,7 @@ function rtUp(){if(!RT)return false;if(RTV==='card'){rtToList();return true}cons
 $('rt-up').onclick=rtUp;
 const _render=render;render=function(){_render();try{vtpAsk()}catch(e){}if(MODE==='route'&&!$('v-route').hidden)rtRender()};
 
-if(PIN&&V){$('v-login').hidden=true;$('v-main').hidden=false;modeUI();render();shiftUI();reload(true);if(HAS&&Native.takeCode){const c=Native.takeCode();if(c)setTimeout(()=>window.__openCode(c),300)}}
+if(PIN&&V){$('v-login').hidden=true;$('v-main').hidden=false;modeUI();render();shiftUI();pvBtn();reload(true);if(HAS&&Native.takeCode){const c=Native.takeCode();if(c)setTimeout(()=>window.__openCode(c),300)}}
 </script>
 </body>
 </html>

@@ -99,6 +99,14 @@ r = call({ a: 'push', key: KEY, src: 'HUNG', ky: '03/2027', rows: [['PB110700001
 r = call({ a: 'done', pin: '3333', ky: '03/2027', code: 'PB11070000101' });
 r = call({ a: 'newKy', key: KEY, ky: '04/2027' }); eq(r.done.HUNG, 3, 'newKy');
 r = call({ a: 'login', pin: '3333' }); eq([r.ky, r.rows.length], ['04/2027', 0], 'newKy cleared');
+r = call({ a: 'prev', pin: '3333' }); eq([r.prev.ky, r.prev.n, r.prev.sum, r.prev.rows.map(x => x.code)], ['03/2027', 1, 120000, ['PB11070000150']], 'prev after newKy (chỉ nhà chưa thu)');
+eq([r.prev.rows[0].addr, r.prev.rows[0].route], ['Ấp X', 'T1'], 'prev keeps addr+route');
+r = call({ a: 'prevDone', pin: '3333', ky: '03/2027', code: 'PB11070000150' }); eq([r.prev.n, r.prev.rows[0].done], [0, true], 'prevDone');
+r = call({ a: 'prevUndo', pin: '3333', ky: '03/2027', code: 'PB11070000150' }); eq([r.prev.n, r.prev.sum], [1, 120000], 'prevUndo');
+r = call({ a: 'adminInfo', key: KEY }); { const h = r.agents.find(x => x.src === 'HUNG'); eq([h.pn, h.psum], [1, 120000], 'admin prev totals'); }
+r = call({ a: 'newKy', key: KEY, ky: '04/2027' }); eq(r.archived.HUNG === undefined, true, 'newKy same ky does not re-archive');
+r = call({ a: 'prev', pin: '3333' }); eq(r.prev.n, 1, 'prev unchanged after repeat newKy');
+try { call({ a: 'prevDone', pin: '3333', ky: '03/2027', code: 'PB11079999999' }); eq(1, 0, 'prevDone bad'); } catch (e) { eq(/Không thấy mã/.test(e.message), true, 'prevDone bad code'); }
 r = call({ a: 'skip', pin: '2222', ky: '02/2027', code: 'PB11070000002', reason: 'Đóng chỗ khác' }); { const x = r.rows.find(y => y.code === 'PB11070000002'); eq([x.skip, x.done, x.note], [true, false, 'Không thu: Đóng chỗ khác'], 'skip'); }
 r = call({ a: 'undo', pin: '2222', ky: '02/2027', code: 'PB11070000002' }); { const x = r.rows.find(y => y.code === 'PB11070000002'); eq([x.skip, x.note], [false, ''], 'unskip'); }
 // khách nợ → gửi Sơn thanh toán
@@ -138,4 +146,17 @@ r = call({ a: 'undo', pin: '2222', ky: '02/2027', code: 'PB11070000002' }); { co
   v = call({ a: 'login', pin: '2222', ky }); let o = v.rows.find(x => x.code === 'PB11070000605'); eq([!!o, o && o.owe, o && o.amount], [true, true, 300000], 'owe visible after so paid');
   v = call({ a: 'done', pin: '2222', ky, code: 'PB11070000605' }); eq(v.rows.some(x => x.code === 'PB11070000605'), false, 'owe done + so paid → hidden');
   eq(call({ a: 'report', pin: '2222' }).days.some(d => d.items.some(i => i[0] === 'PB11070000605')), true, 'still in report'); }
+// nợ kỳ trước + cước kỳ này gộp 1 dòng sổ tổng (anh Sơn 17/12): tổng ≥ mức nguồn (KHA 250k) thì tự ghi sau 10 phút
+{ const sh = so.getSheets()[0], ky = '02/2027', ago = n => { const rn = Date.now; Date.now = () => rn() + n * 60 * 1000; env.props.flushAt = '0'; try { return call({ a: 'login', pin: '2222', ky }); } finally { Date.now = rn; } };
+  call({ a: 'push', key: KEY, src: 'KHA', ky: '01/2027', rows: [['PB11070000701', 120000], ['PB11070000702', 300000], ['PB11070000703', 100000]] });
+  call({ a: 'push', key: KEY, src: 'KHA', ky, rows: [['PB11070000701', 140000], ['PB11070000703', 120000]] });
+  let v = call({ a: 'done', pin: '2222', ky, code: 'PB11070000701' }); eq([v.rows.find(x => x.code === 'PB11070000701').soWait], [''], 'combo: 140k alone not queued');
+  v = call({ a: 'prevDone', pin: '2222', ky: '01/2027', code: 'PB11070000701' }); eq(v.prev.rows.find(x => x.code === 'PB11070000701').done, true, 'combo: prevDone');
+  v = call({ a: 'login', pin: '2222', ky }); eq(/^\d\d:\d\d$/.test(v.rows.find(x => x.code === 'PB11070000701').soWait), true, 'combo: queued after prevDone (120k+140k ≥ 250k)');
+  v = ago(11); const row = sh.d.find(r => r[1] === 'PB11070000701'); eq(row && row[2], 260000, 'combo: 1 sổ row = nợ cũ + kỳ này');
+  try { call({ a: 'prevUndo', pin: '2222', ky: '01/2027', code: 'PB11070000701' }); eq(1, 0, 'combo prevUndo'); } catch (e) { eq(/đã vào sổ/.test(e.message), true, 'combo: prevUndo blocked after so'); }
+  call({ a: 'prevDone', pin: '2222', ky: '01/2027', code: 'PB11070000702' }); ago(11); const r2 = sh.d.find(r => r[1] === 'PB11070000702'); eq(r2 && r2[2], 300000, 'combo: prev alone ≥ min → so');
+  call({ a: 'prevDone', pin: '2222', ky: '01/2027', code: 'PB11070000703' }); v = call({ a: 'done', pin: '2222', ky, code: 'PB11070000703' }); eq(/^\d\d:\d\d$/.test(v.rows.find(x => x.code === 'PB11070000703').soWait), false, 'combo: 100k+120k < 250k not queued');
+  call({ a: 'undo', pin: '2222', ky, code: 'PB11070000701' }); eq(sh.d.some(r => r[1] === 'PB11070000701'), false, 'combo: undo current removes so row');
+  v = call({ a: 'prev', pin: '2222' }); eq([v.prev.rows.find(x => x.code === 'PB11070000701').done, v.prev.rows.find(x => x.code === 'PB11070000701').mark], [true, ''], 'combo: prev mark cleared after undo'); }
 console.log(ok ? 'TẤT CẢ OK' : 'CÓ LỖI'); process.exit(ok ? 0 : 1);

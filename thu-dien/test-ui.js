@@ -96,6 +96,11 @@ const D = __dirname, html = fs.readFileSync(path.join(D, 'app.html'), 'utf8'), c
   await p.click('.item[data-c="PB20050000077"]');await p.click('#d-vtp');await p.click('#sh-item [data-close]');
   await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await p.waitForTimeout(400);console.log('ds quay lại:',await T('#vtp-bar'));
   await p.click('#vtp-yes');await p.waitForTimeout(200);console.log('ds đã trả:',JSON.stringify(await p.evaluate(()=>window.__srv({a:'login',pin:'1111'}).rows.find(r=>r.code.endsWith('077')).done)),'| bar',await p.$eval('#vtp-bar',e=>e.hidden));
+  await p.evaluate(()=>window.__srv({a:'push',key:window.__key,src:'HUY',ky:'11/2026',rows:[['PB20050000555',330000,'Lê C','5 Trần Phú'],['PB20050000556',120000]]}));
+  await p.click('#reload');await p.waitForTimeout(500);console.log('nợ kỳ trước nút:',await p.$eval('#prev-btn',e=>e.hidden?'ẨN':e.innerText.replace(/\n+/g,' | ')));
+  await p.click('#prev-btn');await p.waitForTimeout(150);console.log('nợ kỳ trước ds:',await T('#pv-list'));
+  await p.click('[data-pv="PB20050000555"]');await p.waitForTimeout(150);console.log('sau Đã thu:',await T('#pv-sub'),'|',await T('#pv-list'));
+  await p.click('[data-pv="PB20050000555"]');await p.waitForTimeout(150);console.log('sau Hoàn tác:',await T('#pv-sub'));
   console.log('docSo:', JSON.stringify(await p.evaluate(() => [docSo(452300), docSo(1005000), docSo(215000), docSo(21), docSo(1000015)])));
   console.log('errs', errs); await b.close();
 })();
