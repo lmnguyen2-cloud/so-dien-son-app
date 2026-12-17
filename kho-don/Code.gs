@@ -354,7 +354,10 @@ function saveChk_(c) { const now = Date.now(); c.q = c.q.filter(x => now - x.t <
 function chkView_(a) { const c = chk_(), res = {}; let pend = false;
   c.q.filter(x => x.a === a.uid).sort((x, y) => x.t - y.t).forEach(x => { if (x.st !== 'done') { pend = true; x.codes.forEach(k => res[k] = { wait: 1 }); } else Object.keys(x.rows || {}).forEach(k => res[k] = Object.assign({ t: x.dt }, x.rows[k])); });
   const rr = res_(); Object.keys(rr).forEach(k => { const x = rr[k]; if (owner_(x) !== a.uid || x.cr == null) return; if (!res[k] || (res[k].t || 0) < (x.ct || 0)) res[k] = { t: x.ct, rem: x.cr, st: x.cr === 0 ? 'Hết cước' : 'Còn cước', by: 'son' }; });
-  return { on: Date.now() - (c.seen || 0) < 90000 || Date.now() - ((c.sa || {})[a.uid] || 0) < 90000, own: Date.now() - ((c.sa || {})[a.uid] || 0) < 90000, seen: c.seen || 0, pend: pend, res: res }; }
+  const mine = c.q.filter(x => x.a === a.uid && x.st !== 'done');
+  const err = mine.length ? (mine[mine.length - 1].err || '') : '';
+  const ot = typeof otpState_ === 'function' ? otpState_() : null;
+  return { on: Date.now() - (c.seen || 0) < 90000 || Date.now() - ((c.sa || {})[a.uid] || 0) < 90000, own: Date.now() - ((c.sa || {})[a.uid] || 0) < 90000, seen: c.seen || 0, pend: pend, err: err, dead: !!(ot && !ot.ok), res: res }; }
 function agentCheck(pin, codes) {
   const a = agentByPin_(pin), lock = LockService.getScriptLock(); lock.waitLock(30000);
   let out, direct = null;
@@ -373,7 +376,11 @@ function agentCheck(pin, codes) {
   // lâu sẽ chặn đại lý khác). Hỏng thì trả về 'wait' cho trạm cũ nhặt.
   if (direct) {
     let rows = null, loi = '';
-    try { rows = otpCheck_(direct.codes, svFor_(a.uid)); } catch (e) { loi = String(e && e.message || e); }
+    try { rows = otpCheck_(direct.codes, svFor_(a.uid)); } catch (e) { loi = String(e && e.message || e);
+      // Phiên otpsms chết: đánh dấu ngay để đại lý và Chủ kho thấy cảnh báo,
+      // thay vì ngồi nhìn "đang chờ trạm" trong khi chẳng còn trạm nào chạy.
+      if (/phiên hết hạn|OTP_COOKIE|cookie/i.test(loi) && typeof otpMarkDead_ === 'function') otpMarkDead_(loi);
+    }
     lock.waitLock(30000);
     try { const c2 = chk_(), x = c2.q.find(y => y.id === direct.id);
       if (x) { if (rows && rows.length) chkDone_(c2, x, rows, Date.now()); else { x.st = 'wait'; delete x.rt; x.err = loi.slice(0, 120); } saveChk_(c2); }
@@ -481,7 +488,7 @@ function adminInfo(key) {
   admin_(key); const c = cfg_(); let name = '', r = res_(), st = null;
   try { const b = book_(); name = b.getName(); const s = b.getSheets()[0], v = readAll_(s); r = expire_(s, v); const x = stock_(v); st = { n: x.length, sum: x.reduce((t, o) => t + o.amount, 0) }; } catch (e) { name = 'Lỗi: ' + e.message; }
   let locked = []; try { const s2 = sheet_(), v2 = readAll_(s2); locked = v2.filter(r => /^KHOA /.test(String(r[7] || ''))).map(r => ({ code: String(r[1]).trim().toUpperCase(), amount: +r[2] || 0, at: String(r[7]).slice(5) })); } catch (e) { }
-  return { cfg: c, svList: svList_(), svu: svu_(), svDirect: typeof otpDirectOn_ === 'function' && otpDirectOn_(), sheetName: name, stock: st, locked, res: Object.keys(r).filter(k => r[k].src !== 'o').map(k => Object.assign({ code: k }, r[k])).sort((a, b) => b.t - a.t), now: Date.now() };
+  return { cfg: c, otp: typeof otpState_ === 'function' ? otpState_() : null, svList: svList_(), svu: svu_(), svDirect: typeof otpDirectOn_ === 'function' && otpDirectOn_(), sheetName: name, stock: st, locked, res: Object.keys(r).filter(k => r[k].src !== 'o').map(k => Object.assign({ code: k }, r[k])).sort((a, b) => b.t - a.t), now: Date.now() };
 }
 function adminSvRefresh(key) {
   admin_(key);

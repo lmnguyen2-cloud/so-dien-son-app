@@ -282,5 +282,16 @@ function otpSetupKeepAlive() {
   otpKeepAlive();
   Logger.log('Đã đặt ping giữ phiên 15 phút/lần.\n' + P.getProperty('OTP_ALIVE'));
 }
+// Đánh dấu phiên chết NGAY khi một lượt check vấp phải trang đăng nhập, không
+// đợi tới nhịp ping 15 phút. Nhờ vậy đại lý và Chủ kho thấy cảnh báo tức thì.
+function otpMarkDead_(msg) {
+  try { P.setProperty('OTP_ALIVE', JSON.stringify({ t: Date.now(), ok: false, e: String(msg || '').slice(0, 120) })); } catch (e) {}
+}
+// Phiên đang sống hay chết, kèm lúc phát hiện. Dùng cho cảnh báo trên màn hình.
+function otpState_() {
+  if (typeof otpDirectOn_ !== 'function' || !otpDirectOn_()) return null;
+  try { const o = JSON.parse(P.getProperty('OTP_ALIVE') || '{}'); return { ok: o.ok !== false, t: o.t || 0, e: o.e || '' }; }
+  catch (e) { return null; }
+}
 // Xem phiên còn sống không
 function otpAlive() { Logger.log(P.getProperty('OTP_ALIVE') || '(chưa ping lần nào)'); }
