@@ -74,5 +74,26 @@ const tat = sauKhi(() => call({ a: 'login', pin: '1111' }));
 ok(tat.doc >= 1, 'CACHE_OFF = 1 thì không ăn cache nữa (' + tat.doc + ' lần đọc)');
 delete env.props['CACHE_OFF'];
 
+// 7) Việc nền không được chạy vô ích — hạn mức 90 phút/ngày cho mọi trình kích hoạt
+const G2 = new Function(...keys, src + ';return {soFlush,syncTick,trongGio_,P};')(...keys.map(k => env[k]));
+delete env.props['soPend'];
+let d0 = doc();
+G2.soFlush();
+ok(doc() === d0, 'không có mã nào chờ lên sổ thì soFlush thoát ngay, không đọc tab ai cả');
+env.props['soPend'] = '1';
+G2.soFlush();
+ok(doc() > d0, 'có mã chờ thì soFlush vẫn làm việc bình thường');
+
+env.props['syncAt'] = '0'; delete env.props['syncTry'];
+const gioThat = env.Utilities.formatDate;
+env.Utilities.formatDate = (d, tz, f) => (f === 'H' ? '2' : gioThat(d, tz, f));   // 2 giờ sáng
+let g0 = env.props['cgen'];
+G2.syncTick();
+ok(env.props['cgen'] === g0, '2 giờ sáng thì syncTick thoát ngay, không đụng gì');
+env.Utilities.formatDate = (d, tz, f) => (f === 'H' ? '9' : gioThat(d, tz, f));   // 9 giờ sáng
+G2.syncTick();
+ok(env.props['cgen'] !== g0, '9 giờ sáng thì syncTick chạy bình thường');
+env.Utilities.formatDate = gioThat;
+
 console.log(loi ? '\nTHU CACHE FAIL (' + loi + ' lỗi)' : '\nTHU CACHE OK');
 process.exit(loi ? 1 : 0);

@@ -192,7 +192,13 @@ function soFlushMaybe_() {
   if (!P.getProperty('soPend')) return; const last = +P.getProperty('flushAt') || 0; if (Date.now() - last < 60 * 1000) return;
   P.setProperty('flushAt', String(Date.now())); locked_(soFlush_);
 }
-function soFlush() { P.setProperty('flushAt', String(Date.now())); return locked_(soFlush_); }   // trình kích hoạt theo giờ
+// Trình kích hoạt theo giờ. Trước đây chạy vô điều kiện: đọc tab của cả 9 đại lý
+// mất ~8 giây, 5 phút/lần, suốt đêm, dù chẳng có mã nào chờ lên sổ. Giờ không có
+// gì chờ thì thoát ngay (soFlushMaybe_ vẫn lo phần trong ngày).
+function soFlush() {
+  if (!P.getProperty('soPend')) return;
+  P.setProperty('flushAt', String(Date.now())); return locked_(soFlush_);
+}
 function soAuto_(src, s, i, r) {
   const amt = +r[3] || 0; if (!soOk_(src, r) || String(r[C_SO] || '').trim() && !/^(Lỗi sổ|Chờ sổ)/.test(String(r[C_SO]))) return;
   let t; try { t = soAdd_(src, r[1], amt); } catch (e) { t = 'Lỗi sổ: ' + String(e.message).slice(0, 80); }
@@ -260,11 +266,21 @@ function cacheGet_(id) {
 function locked_(fn) { const l = LockService.getScriptLock(); l.waitLock(20000); try { return fn(); } finally { cBump_(); l.releaseLock(); } }
 function admin_(b) { if (String(b.key || '') !== MA_QUAN_LY) throw new Error('Sai mã quản lý'); }
 
-// Chạy nền 5 phút/lần. Cài một lần: chạy setupSync() trong trình soạn thảo.
-function syncTick() { try { locked_(() => sync_(true)); } catch (e) { P.setProperty('syncErr', String(e && e.message || e)); } }
+// QUAN TRỌNG — hạn mức: tài khoản gmail chỉ được 90 PHÚT chạy trình kích hoạt
+// mỗi ngày, tính chung mọi script. Đo sáng 17/12: syncTick 9,4 giây × 288 lần =
+// 45 phút, soFlush 8,2 giây × 288 lần = 39 phút, ping cookie 4 phút → 88 phút,
+// sát trần. Hết hạn mức là mọi việc nền chết: hết đối chiếu sổ tổng, hết giữ
+// phiên otpsms. Nên hai việc nền dưới đây phải tự biết lúc nào không cần chạy.
+function trongGio_() { const h = +Utilities.formatDate(new Date(), TZ, 'H'); return h >= 5 && h < 21; }
+
+// Chạy nền 10 phút/lần, chỉ trong giờ làm. Cài một lần: chạy setupSync().
+function syncTick() {
+  if (!trongGio_()) return;   // đêm không ai đi thu, đối chiếu làm gì
+  try { locked_(() => sync_(true)); } catch (e) { P.setProperty('syncErr', String(e && e.message || e)); }
+}
 function setupSync() {
   ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'syncTick') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('syncTick').timeBased().everyMinutes(5).create();
+  ScriptApp.newTrigger('syncTick').timeBased().everyMinutes(10).create();
   syncTick();
   Logger.log('Đã đặt đồng bộ sổ tổng 5 phút/lần chạy nền.' + String.fromCharCode(10) + (P.getProperty('syncInfo') || ''));
 }
