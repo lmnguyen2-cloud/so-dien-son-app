@@ -71,7 +71,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 <div class="wrap">
   <!-- Đăng nhập -->
   <div id="v-login" class="card" style="margin-top:24px">
-    <h1>Thu Điện <small class="ver">2.11</small></h1>
+    <h1>Thu Điện <small class="ver">2.12</small></h1>
     <p class="muted" style="margin:0">Nhập mã PIN anh Sơn cấp. Máy sẽ nhớ cho lần sau.</p>
     <input id="pin" inputmode="numeric" autocomplete="off" placeholder="Mã PIN" style="font-size:22px;letter-spacing:4px;text-align:center">
     <button class="btn" id="go">Vào</button>
@@ -80,7 +80,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 
   <!-- Danh sách -->
   <div id="v-main" hidden>
-    <div class="top"><div><div class="muted">Kỳ <span id="ky"></span> · Thu Điện <span class="ver2">2.11</span></div><h1 id="who" style="margin:0"></h1></div>
+    <div class="top"><div><div class="muted">Kỳ <span id="ky"></span> · Thu Điện <span class="ver2">2.12</span></div><h1 id="who" style="margin:0"></h1></div>
       <div class="row" style="flex:0 0 auto"><button class="icon" id="open-rep" aria-label="Báo cáo">📊</button><button class="icon" id="reload" aria-label="Tải lại">⟳</button><button class="icon" id="open-set" aria-label="Cài đặt">⚙</button></div></div>
     <div id="ck-bar" hidden></div>
 <div id="vtp-bar" hidden></div>
@@ -513,7 +513,7 @@ function rtFocus(sel){requestAnimationFrame(()=>{const el=sel&&document.querySel
 function rtCursor(r){if(RTJN||!RT)return;const m=ls.get('rtFrom',{})||{};m[RT]=r.code;ls.set('rtFrom',m)}
 function rtToList(){const c=RTSH;RTV='list';RTJ=null;rtRender();rtFocus(c&&`#rt-card [data-rc="${CSS.escape(c)}"]`)}
 function rtNext(t){const rows=rtRows(t),{s}=rtState(t),now=Date.now();if(RTJ){const j=rows.find(r=>r.code===RTJ&&!r.done);if(j)return{r:j,round:'near'};RTJ=null}
-  const due=r=>!r.done&&!r.skip&&!r.owe&&!(r.appt&&apMs(r.appt)>now);
+  const due=r=>!r.done&&!r.skip&&!(r.appt&&apMs(r.appt)>now);
   // đi tiếp từ nhà vừa xử lý (chọn giữa tuyến thì đi tiếp nhà sau nó, hết thì vòng lại đầu)
   const f=(ls.get('rtFrom',{})||{})[t],fi=f?rows.findIndex(r=>r.code===f):-1,ord=fi<0?rows:rows.slice(fi+1).concat(rows.slice(0,fi+1));
   let c=ord.find(r=>due(r)&&!s.skip.includes(r.code));if(c)return{r:c,round:1};
@@ -585,7 +585,7 @@ function rtRender(){if(!V)return;const L=rtList();if(RT&&!L.find(x=>x.t===RT))RT
   $('rt-more').onclick=()=>openItem(r.code)}
 const fmtM=m=>m<1000?Math.round(m/5)*5+' m':(m/1000).toFixed(1).replace('.',',')+' km';
 function nearList(){if(!V||!LAST||Date.now()-LAST.t>2*60e3)return[];const lim=Math.max(40,Math.min(80,(LAST.acc||20)+20)),now=Date.now();
-  return V.rows.filter(r=>!r.done&&!r.skip&&!r.owe&&!(r.appt&&apMs(r.appt)>now)).map(r=>{const h=geoOf(r);return h?{r,d:distM(LAST,h)}:null}).filter(x=>x&&x.d<=lim).sort((a,b)=>a.d-b.d)}
+  return V.rows.filter(r=>!r.done&&!r.skip&&!(r.appt&&apMs(r.appt)>now)).map(r=>{const h=geoOf(r);return h?{r,d:distM(LAST,h)}:null}).filter(x=>x&&x.d<=lim).sort((a,b)=>a.d-b.d)}
 function nearUI(cur){const el=$('rt-near');if(!el)return;const L=nearList().filter(x=>!cur||x.r.code!==cur.code).slice(0,3);
   el.hidden=!L.length;el.innerHTML=L.map(x=>{const t=x.r.route||'Chưa xếp tuyến',rows=rtRows(t),i=rows.indexOf(x.r)+1;
     return `<button class="near" data-c="${esc(x.r.code)}" data-t="${esc(t)}"><span>📍 Gần anh ${fmtM(x.d)}: <b>${esc(x.r.code.slice(-5))}</b>${x.r.name?' '+esc(x.r.name):''} · ${dots(x.r.amount)}<br><span class="muted">${t===RT?'Nhà '+i+'/'+rows.length:esc(t)+' · nhà '+i}</span></span><b>Thu nhà này ›</b></button>`}).join('')}
