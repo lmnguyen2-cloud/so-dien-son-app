@@ -71,7 +71,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 <div class="wrap">
   <!-- Đăng nhập -->
   <div id="v-login" class="card" style="margin-top:24px">
-    <h1>Thu Điện <small class="ver">2.13</small></h1>
+    <h1>Thu Điện <small class="ver">2.14</small></h1>
     <p class="muted" style="margin:0">Nhập mã PIN anh Sơn cấp. Máy sẽ nhớ cho lần sau.</p>
     <input id="pin" inputmode="numeric" autocomplete="off" placeholder="Mã PIN" style="font-size:22px;letter-spacing:4px;text-align:center">
     <button class="btn" id="go">Vào</button>
@@ -80,7 +80,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 
   <!-- Danh sách -->
   <div id="v-main" hidden>
-    <div class="top"><div><div class="muted">Kỳ <span id="ky"></span> · Thu Điện <span class="ver2">2.13</span></div><h1 id="who" style="margin:0"></h1></div>
+    <div class="top"><div><div class="muted">Kỳ <span id="ky"></span> · Thu Điện <span class="ver2">2.14</span></div><h1 id="who" style="margin:0"></h1></div>
       <div class="row" style="flex:0 0 auto"><button class="icon" id="open-rep" aria-label="Báo cáo">📊</button><button class="icon" id="reload" aria-label="Tải lại">⟳</button><button class="icon" id="open-set" aria-label="Cài đặt">⚙</button></div></div>
     <div id="ck-bar" hidden></div>
 <div id="vtp-bar" hidden></div>
@@ -247,9 +247,10 @@ const BAC_CU=[[50,1984],[50,2050],[100,2380],[100,2998],[100,3350],[1e9,3460]];
 const BAC_MOI=[[100,1901],[100,2289],[200,2894],[300,3456],[1e9,3844]];
 function bacOf(ky){const m=/^(\d{1,2})\/(\d{4})$/.exec(String(ky||'').trim());return m&&(+m[2]*100+ +m[1])<202611?BAC_CU:BAC_MOI}
 function tienDien(kwh,B){let r=0,left=kwh;for(const [n,g] of B){const t=Math.min(left,n);r+=t*g;left-=t;if(left<=0)break}return Math.round(r*(1+VAT_DIEN))}
-function soDien(amount,ky){amount=Math.round(+amount||0);if(amount<=0)return 0;const B=bacOf(ky);let lo=0,hi=20000;
+function soDien(amount,ky){amount=Math.round(+amount||0);if(amount<=0)return{kwh:0,exact:false};const B=bacOf(ky);let lo=0,hi=20000;
   while(lo<hi){const m=(lo+hi+1)>>1;if(tienDien(m,B)<=amount)lo=m;else hi=m-1}
-  return lo+1<=20000&&Math.abs(tienDien(lo+1,B)-amount)<Math.abs(amount-tienDien(lo,B))?lo+1:lo}
+  if(tienDien(lo,B)===amount)return{kwh:lo,exact:true};
+  const k=Math.abs(tienDien(lo+1,B)-amount)<Math.abs(amount-tienDien(lo,B))?lo+1:lo;return{kwh:k,exact:false}}
 function drawReceipt(r,name){const c=$('rc'),x=c.getContext('2d'),W=384,P=10;
   const lines=[];const add=(t,o)=>lines.push(Object.assign({t:String(t)},o||{}));
   add('BIÊN NHẬN THU HỘ',{f:'bold 30px',a:'c'});add('TIỀN ĐIỆN',{f:'bold 30px',a:'c',gap:6});
@@ -260,7 +261,7 @@ function drawReceipt(r,name){const c=$('rc'),x=c.getContext('2d'),W=384,P=10;
   add('Kỳ',{f:'22px',k:1});add('Tháng '+(V.ky||''),{f:'bold 26px'});
   add('Số tiền',{f:'22px',k:1});add(dots(r.amount)+' đ',{f:'bold 40px',mono:1});
   add('('+docSo(r.amount)+')',{f:'italic 22px',wrap:1});
-  {const kw=soDien(r.amount,r.ky||V.ky);if(kw>0)add('Số điện (ước tính): ~'+kw+' kWh',{f:'22px',wrap:1})}
+  {const d=soDien(r.amount,r.ky||V.ky);if(d.kwh>0)add(d.exact?'Số điện: '+d.kwh+' kWh':'Số điện (ước tính): ~'+d.kwh+' kWh',{f:'22px',wrap:1})}
   add('Thu lúc: '+(r.at||stamp(new Date())),{f:'22px',gap:4});
   add('—',{rule:1});
   add('Người thu: '+V.agent.name,{f:'bold 24px',wrap:1});if(V.agent.phone)add('ĐT: '+V.agent.phone,{f:'bold 24px'});
