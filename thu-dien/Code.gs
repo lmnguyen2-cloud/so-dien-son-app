@@ -512,6 +512,19 @@ const API = {
   // đặt link sổ tổng tháng để đối chiếu (rỗng = tắt)
   setSo(b) { admin_(b); P.setProperty('so', String(b.link || '').trim()); P.deleteProperty('syncAt'); return Object.assign({ so: P.getProperty('so') }, locked_(() => sync_(true))); },
   syncSo(b) { admin_(b); return locked_(() => sync_(true)); },
+  // tạo sổ tháng mới (26/12, anh Sơn): chép sổ đang đặt → xóa dòng dữ liệu tab đầu + tab Cong no (giữ dòng tiêu đề), giữ nguyên Bang % và % theo ngay (cả lịch sử),
+  // mở sửa theo link như sổ cũ, đặt làm sổ tổng của Thu Điện. Sổ cũ không bị đụng tới.
+  newSo(b) { admin_(b); const km = String(b.ky || '').trim().match(/^(\d{1,2})\/(\d{4})$/); if (!km) throw new Error('Kỳ phải dạng MM/yyyy');
+    const oid = soId_(); if (!oid) throw new Error('Chưa đặt sổ tổng hiện tại để chép'); const name = 'Hoa Don T' + km[1].replace(/^0/, '') + '.' + km[2];
+    return locked_(() => {
+      const old = SpreadsheetApp.openById(oid); if (old.getName() === name) throw new Error('Sổ đang dùng đã tên ' + name + ' — không tạo lại');
+      const nb = old.copy(name), nid = nb.getId(), tabs = nb.getSheets(), main = tabs[0], cleared = {};
+      const wipe = (sh, head) => { const last = sh.getLastRow(), from = head ? 2 : 1; if (last >= from) { sh.getRange(from, 1, last - from + 1, sh.getMaxColumns()).clearContent().setBackground(null).clearNote(); cleared[sh.getName()] = last - from + 1; } };
+      const b1 = String(main.getRange(1, 2).getValue()).trim(); wipe(main, !/^[A-Za-z]{2}\d{8,}/.test(b1));
+      const cn = nb.getSheetByName('Cong no'); if (cn) wipe(cn, true);
+      let shared = 'chưa mở quyền'; try { const f = DriveApp.getFileById(nid); f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.EDIT); shared = 'mở sửa theo link'; } catch (e) { shared = 'chưa mở quyền: ' + String(e.message).slice(0, 80); }
+      const url = 'https://docs.google.com/spreadsheets/d/' + nid + '/edit'; P.setProperty('so', url); P.deleteProperty('syncAt'); let sy = null; try { sy = sync_(true); } catch (e) { }
+      return { id: nid, name, url, shared, cleared, tabs: tabs.map(t => t.getName()), sync: sy && sy.err ? sy.err : '' }; }); },
   adminInfo(b) {
     admin_(b); const bk = book_(); try { locked_(() => sync_(false)); } catch (e) { }
     const sum = agents_(true).map(a => { const v = view_(a, null, true); v.rows = v.rows.filter(r => !r.paid); const d = v.rows.filter(r => r.done);

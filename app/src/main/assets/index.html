@@ -86,7 +86,7 @@ body.kb .brand,body.kb #nhap-warn{display:none!important}
 
 <div class="wrap">
 <header>
-  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.18</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
+  <div class="brand"><h1>Sổ Điện Sơn <small class="ver">3.19</small></h1><select id="theme" aria-label="Giao diện" style="width:auto;margin-left:auto;padding:4px 8px;font-size:13px;order:3"><option value="auto">Giao diện: theo máy</option><option value="light">Sáng</option><option value="dark">Tối</option></select><span>Tính bank khách · thanh toán đại lý · tra mã T11 — chạy được không cần mạng</span></div>
   <nav role="tablist">
     <button role="tab" data-tab="lo" aria-selected="false" id="t-lo">Nhận lô</button>
     <button role="tab" data-tab="bank" aria-selected="true" id="t-bank">Bank khách</button>
@@ -647,7 +647,9 @@ function ratesSet_(rows) {
       <label>Chọn file tuyến<input type="file" id="th-tfile" accept=".xlsx,.csv"></label>
       <p class="hint" id="th-tnote"></p>
       <p class="hint" style="margin-top:10px">Đại lý <b>cố định theo tuyến</b> (vd TRI): tab đại lý là cả danh sách tuyến, anh tự điền cước. Đầu tháng bấm nút dưới để sang kỳ ở ô "Kỳ" — xóa cước + trạng thái tháng trước, giữ danh sách, tên, địa chỉ, tọa độ.</p>
-      <button class="btn ghost" id="th-newky">🔁 Sang kỳ mới cho đại lý cố định</button></details>
+      <button class="btn ghost" id="th-newky">🔁 Sang kỳ mới cho đại lý cố định</button>
+      <p class="hint" style="margin-top:10px">Sổ tháng mới: chép sổ đang dùng → xóa dòng đơn và công nợ (giữ tiêu đề, giữ nguyên Bang % và % theo ngày), mở sửa theo link, đặt làm sổ của app và của Thu Điện. Sổ cũ giữ nguyên. Kho đơn: dán link mới ở Chủ kho.</p>
+      <button class="btn ghost" id="th-newso">📒 Tạo sổ tháng mới</button></details>
     <p class="hint">Check từng nguồn một, xong nguồn nào gửi ngay cho đại lý đó — đang chạy dở mà dừng thì các nguồn đã xong vẫn giữ.</p>
     <div class="tbl"><table id="th-sum"></table></div>
     <p class="hint" id="th-book"></p>
@@ -929,6 +931,11 @@ function thRouteRows(rows){const H=r=>r.map(v=>Calc.strip(String(v==null?'':v)).
 let nkArm=0;$('th-newky').onclick=async()=>{const N=$('th-tnote'),ky=$('th-ky').value.trim();if(!/^\d{1,2}\/\d{4}$/.test(ky)){N.textContent='Nhập ô Kỳ dạng MM/yyyy trước.';return}
   if(!nkArm){nkArm=1;setTimeout(()=>nkArm=0,10000);N.textContent=`Sang kỳ ${ky}: cước và trạng thái "đã thu" tháng trước của các đại lý cố định sẽ bị xóa. Bấm lần nữa để làm.`;return}
   nkArm=0;N.textContent='Đang chuyển kỳ…';try{const j=await thCall('newKy',{ky});const ks=Object.keys(j.done||{});N.textContent=ks.length?`Đã sang kỳ ${j.ky}: `+ks.map(k=>`${k} ${j.done[k]} nhà`).join(' · ')+'. Giờ anh điền cước vào cột "Số tiền" trên sheet.':'Chưa có đại lý nào ở chế độ cố định.'}catch(e){N.textContent=e.message}};
+let nsArm=0;$('th-newso').onclick=async()=>{const N=$('th-tnote'),ky=$('th-ky').value.trim();if(!/^\d{1,2}\/\d{4}$/.test(ky)){N.textContent='Nhập ô Kỳ dạng MM/yyyy trước.';return}
+  if(!nsArm){nsArm=1;setTimeout(()=>nsArm=0,10000);N.textContent=`Tạo sổ "Hoa Don T${+ky.split('/')[0]}.${ky.split('/')[1]}": chép từ sổ đang đặt, xóa đơn + công nợ. Bấm lần nữa để tạo.`;return}
+  nsArm=0;N.textContent='Đang tạo sổ mới…';try{const j=await thCall('newSo',{ky});GSHEET={id:j.id,name:j.name};store.set('gsheet',GSHEET);try{renderG()}catch(e){}
+    $('th-so').value=j.url;$('th-so').dataset.auto='';N.textContent=`Đã tạo sổ "${j.name}" (${j.shared}). App và Thu Điện đang dùng sổ mới. Link để dán vào Kho đơn (Chủ kho): ${j.url}`+(j.sync?` · Đối chiếu: ${j.sync}`:'');
+    try{if(Native.copy)Native.copy(j.url)}catch(e){}}catch(e){N.textContent=e.message}};
 $('th-tfile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const N=$('th-tnote');
   if(!$('th-key').value.trim()){N.textContent='Nhập mã quản lý trước.';return}
   try{const by=thRouteRows(/\.xlsx$/i.test(f.name)?await XL.read(await f.arrayBuffer()):XL.csvRows(await f.text()));const srcs=Object.keys(by);
