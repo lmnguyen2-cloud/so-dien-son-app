@@ -128,11 +128,14 @@ function prevTab_() { const b = book_(); let s = b.getSheetByName('Ky truoc'); i
 function archiveKy_(src, oldKy) {
   if (!oldKy) return 0; const s = agentTab_(src), R = routes_(src), pt = prevTab_(), n = pt.getLastRow();
   let keep = n > 1 ? pt.getRange(2, 1, n - 1, PREV_HEAD.length).getValues() : [];
+  // nợ kỳ cũ hơn CHƯA thu (anh Sơn 26/12): nếu cùng mã kỳ vừa đóng cũng chưa thu → cộng gộp thành 1 dòng ở kỳ vừa đóng
+  const older = {}; keep.forEach(r => { if (String(r[1]).trim().toUpperCase() !== src || kyTxt_(r[0]) === oldKy || String(r[5]).trim() === DONE || !(+r[4] > 0)) return; const c = String(r[2]).trim().toUpperCase(); (older[c] = older[c] || []).push(r); });
   keep = keep.filter(r => !(String(r[1]).trim().toUpperCase() === src && kyTxt_(r[0]) !== oldKy));   // đại lý này: chỉ giữ đúng kỳ vừa đóng
   const have = new Set(keep.filter(r => String(r[1]).trim().toUpperCase() === src && kyTxt_(r[0]) === oldKy).map(r => String(r[2]).trim().toUpperCase()));
   const add = []; rows_(s).forEach(r => { const c = String(r[1]).trim().toUpperCase(); if (!c || kyTxt_(r[0]) !== oldKy || have.has(c)) return;
     const st = String(r[4]).trim(); if (!(+r[3] > 0) || st === DONE || st === PAID || st === SKIP || st === OWE) return; const q = R[c] || {};
-    add.push([oldKy, src, c, String(r[2]), +r[3], '', '', String(r[7]) || q.addr || '', q.t || String(r[C_TUYEN] || ''), q.o || r[C_TUYEN + 1] || '', String(r[6] || ''), '']); });
+    let amt = +r[3], note = String(r[6] || ''); const ol = older[c]; if (ol) { const sum = ol.reduce((t, x) => t + (+x[4] || 0), 0); amt += sum; note = (note ? note + ' · ' : '') + 'Gồm nợ ' + ol.map(x => kyTxt_(x[0]) + ' ' + (+x[4] || 0)).join(', '); }
+    add.push([oldKy, src, c, String(r[2]), amt, '', '', String(r[7]) || q.addr || '', q.t || String(r[C_TUYEN] || ''), q.o || r[C_TUYEN + 1] || '', note, '']); });
   const all = keep.concat(add), n2 = pt.getLastRow();
   if (n2 > 1) pt.getRange(2, 1, n2 - 1, PREV_HEAD.length).clearContent();
   if (all.length) pt.getRange(2, 1, all.length, PREV_HEAD.length).setValues(all);

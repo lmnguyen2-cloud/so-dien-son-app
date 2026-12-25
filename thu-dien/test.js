@@ -106,6 +106,10 @@ r = call({ a: 'prevUndo', pin: '3333', ky: '03/2027', code: 'PB11070000150' }); 
 r = call({ a: 'adminInfo', key: KEY }); { const h = r.agents.find(x => x.src === 'HUNG'); eq([h.pn, h.psum], [1, 120000], 'admin prev totals'); }
 r = call({ a: 'newKy', key: KEY, ky: '04/2027' }); eq(r.archived.HUNG === undefined, true, 'newKy same ky does not re-archive');
 r = call({ a: 'prev', pin: '3333' }); eq(r.prev.n, 1, 'prev unchanged after repeat newKy');
+// nợ 2 kỳ liên tiếp chưa thu → sang kỳ mới thì cộng gộp vào kỳ vừa đóng (anh Sơn 26/12)
+{ const sh = env.books[Object.keys(env.books).find(k => env.books[k].getName() === 'Thu tại nhà')].getSheetByName('HUNG'); const i = sh.d.findIndex(x => x && x[1] === 'PB11070000150'); sh.d[i][3] = 50000; }
+r = call({ a: 'newKy', key: KEY, ky: '05/2027' }); eq(r.archived.HUNG, 1, 'newKy gộp nợ 2 kỳ');
+r = call({ a: 'prev', pin: '3333' }); eq([r.prev.ky, r.prev.n, r.prev.sum, r.prev.rows.map(x => x.code)], ['04/2027', 1, 170000, ['PB11070000150']], 'nợ 03/2027 120k + 04/2027 50k = 170k');
 try { call({ a: 'prevDone', pin: '3333', ky: '03/2027', code: 'PB11079999999' }); eq(1, 0, 'prevDone bad'); } catch (e) { eq(/Không thấy mã/.test(e.message), true, 'prevDone bad code'); }
 r = call({ a: 'skip', pin: '2222', ky: '02/2027', code: 'PB11070000002', reason: 'Đóng chỗ khác' }); { const x = r.rows.find(y => y.code === 'PB11070000002'); eq([x.skip, x.done, x.note], [true, false, 'Không thu: Đóng chỗ khác'], 'skip'); }
 r = call({ a: 'undo', pin: '2222', ky: '02/2027', code: 'PB11070000002' }); { const x = r.rows.find(y => y.code === 'PB11070000002'); eq([x.skip, x.note], [false, ''], 'unskip'); }
