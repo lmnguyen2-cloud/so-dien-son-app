@@ -430,8 +430,10 @@ const API = {
   // báo cáo thu theo ngày của đại lý (mọi kỳ), mới nhất trước
   report(b) {
     const a = agentByPin_(b.pin), v = rows_(agentTab_(a.src)), d = {};
-    v.forEach(r => { if (r[4] !== DONE) return; const t = tTxt_(r[5]), k = dayKey_(t); if (!k) return;
-      (d[k] = d[k] || { day: t.slice(0, 10), n: 0, sum: 0, items: [] }); d[k].n++; d[k].sum += +r[3] || 0; d[k].items.push([String(r[1]), String(r[2]), +r[3] || 0, t.slice(11), String(r[7] || ''), kyTxt_(r[0]), String(r[12] || ''), tTxt_(r[13])]); });
+    const addIt = (t, it) => { const k = dayKey_(t); if (!k) return; (d[k] = d[k] || { day: t.slice(0, 10), n: 0, sum: 0, items: [] }); d[k].n++; d[k].sum += it[2]; d[k].items.push(it); };
+    v.forEach(r => { if (r[4] !== DONE) return; const t = tTxt_(r[5]); addIt(t, [String(r[1]), String(r[2]), +r[3] || 0, t.slice(11), String(r[7] || ''), kyTxt_(r[0]), String(r[12] || ''), tTxt_(r[13])]); });
+    // nợ kỳ trước đã thu (tab Ky truoc) cũng vào báo cáo; đánh dấu "đã lên sổ" ở cột gửi để không gửi trùng cho anh Sơn
+    prevRows_(a.src).forEach(r => { if (r.done && r.where === 'p' && r.at) addIt(r.at, [r.code, r.name, +r.amount || 0, r.at.slice(11), r.addr || '', r.ky, r.mark || 'nợ kỳ trước', '']); });
     return { days: Object.keys(d).sort().reverse().slice(0, Math.min(+b.limit || 62, 400)).map(k => { d[k].items.sort((x, y) => x[3] < y[3] ? -1 : 1); return d[k]; }) };
   },
   // khách nợ: đại lý gửi anh Sơn thanh toán trước (lô "NGUỒN d.m.yy NO"), khách trả tiền sau → bấm Đã thu như thường
