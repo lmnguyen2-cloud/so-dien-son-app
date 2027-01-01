@@ -71,7 +71,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 <div class="wrap">
   <!-- Đăng nhập -->
   <div id="v-login" class="card" style="margin-top:24px">
-    <h1>Thu Điện <small class="ver">2.16</small></h1>
+    <h1>Thu Điện <small class="ver">2.17</small></h1>
     <p class="muted" style="margin:0">Nhập mã PIN anh Sơn cấp. Máy sẽ nhớ cho lần sau.</p>
     <input id="pin" inputmode="numeric" autocomplete="off" placeholder="Mã PIN" style="font-size:22px;letter-spacing:4px;text-align:center">
     <button class="btn" id="go">Vào</button>
@@ -80,7 +80,7 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 
   <!-- Danh sách -->
   <div id="v-main" hidden>
-    <div class="top"><div><div class="muted">Kỳ <span id="ky"></span> · Thu Điện <span class="ver2">2.16</span></div><h1 id="who" style="margin:0"></h1></div>
+    <div class="top"><div><div class="muted">Kỳ <span id="ky"></span> · Thu Điện <span class="ver2">2.17</span></div><h1 id="who" style="margin:0"></h1></div>
       <div class="row" style="flex:0 0 auto"><button class="icon" id="open-rep" aria-label="Báo cáo">📊</button><button class="icon" id="reload" aria-label="Tải lại">⟳</button><button class="icon" id="open-set" aria-label="Cài đặt">⚙</button></div></div>
     <div id="ck-bar" hidden></div>
 <div id="vtp-bar" hidden></div>
@@ -268,7 +268,7 @@ function drawReceipt(r,name){const c=$('rc'),x=c.getContext('2d'),W=384,P=10;
   add('Mã KH',{f:'22px',k:1});add(r.code,{f:'bold 28px',mono:1});
   if(name){add('Tên KH',{f:'22px',k:1});add(name,{f:'bold 26px',wrap:1})}
   if(r.addr)add('Địa chỉ: '+r.addr,{f:'22px',wrap:1});
-  add('Kỳ',{f:'22px',k:1});add('Tháng '+(V.ky||''),{f:'bold 26px'});
+  add('Kỳ',{f:'22px',k:1});add('Tháng '+(r.ky||V.ky||''),{f:'bold 26px'});
   const parts=kyParts(r),tot=parts.reduce((t,q)=>t+q.amount,0);
   if(parts.length>1){parts.forEach(q=>{const d=soDien(q.amount,q.ky);add('Kỳ '+q.ky+': '+dots(q.amount)+' đ',{f:'bold 24px',wrap:1});
       if(d.kwh>0)add(kwTxt(d),{f:'22px',wrap:1})});
@@ -465,11 +465,14 @@ let PV=ls.get('prev',null);const nqp=t=>String(t||'').toLowerCase().normalize('N
 function pvBtn(){const b=$('prev-btn');if(!b)return;const p=PV&&PV.prev;if(!p||!p.n){b.hidden=true;return}b.hidden=false;b.innerHTML=`<span>📌 Nợ kỳ ${esc(p.ky)} · ${p.n} nhà</span><b>${dots(p.sum)}</b>`}
 function pvRender(){const p=PV&&PV.prev;if(!p)return;const q=nqp($('pv-q').value.trim());$('pv-sub').textContent=`Kỳ ${p.ky||'—'} · còn ${p.n} nhà · ${dots(p.sum)}`;
   const rs=p.rows.filter(r=>!q||r.code.toLowerCase().includes(q)||nqp(r.name).includes(q)||nqp(r.addr).includes(q)||nqp(r.route).includes(q)).sort((a,b)=>(a.done-b.done)||(a.route||'').localeCompare(b.route||'')||((a.ord||1e9)-(b.ord||1e9)));
-  $('pv-list').innerHTML=rs.length?rs.map(r=>`<div class="item${r.done?' done':''}" style="cursor:default"><div style="flex:1;min-width:0"><div class="c">${esc(r.code.slice(-5))} · ${esc(r.name||'(chưa có tên)')}</div><div class="muted">${esc(r.addr||'')}${r.route?' · '+esc(r.route):''}${r.done?' · đã thu '+esc(r.at):''}</div></div><div style="text-align:right;flex:0 0 auto"><b>${dots(r.amount)}</b><br><button class="btn${r.done?' ghost':''}" data-pv="${esc(r.code)}" data-k="${esc(r.ky)}" data-d="${r.done?1:0}" style="min-height:40px;padding:6px 12px">${r.done?'Hoàn tác':'✓ Đã thu'}</button></div></div>`).join(''):'<p class="muted">Không có nhà nào.</p>'}
+  $('pv-list').innerHTML=rs.length?rs.map(r=>`<div class="item${r.done?' done':''}" style="cursor:default"><div style="flex:1;min-width:0"><div class="c">${esc(r.code.slice(-5))} · ${esc(r.name||'(chưa có tên)')}</div><div class="muted">${esc(r.addr||'')}${r.route?' · '+esc(r.route):''}${r.done?' · đã thu '+esc(r.at):''}</div></div><div style="text-align:right;flex:0 0 auto"><b>${dots(r.amount)}</b><div style="display:flex;gap:4px;margin-top:4px;justify-content:flex-end"><button class="btn ghost" data-pvp="${esc(r.code)}" data-k="${esc(r.ky)}" style="min-height:40px;padding:6px 10px">🖨 In</button><button class="btn${r.done?' ghost':''}" data-pv="${esc(r.code)}" data-k="${esc(r.ky)}" data-d="${r.done?1:0}" style="min-height:40px;padding:6px 12px">${r.done?'Hoàn tác':'✓ Đã thu'}</button></div></div></div>`).join(''):'<p class="muted">Không có nhà nào.</p>'}
+async function pvPrint(code,ky){const r=((PV&&PV.prev&&PV.prev.rows)||[]).find(x=>x.code===code&&(!ky||x.ky===ky));if(!r)return;
+  const png=drawReceipt(r,r.name);msg('pv-msg','Đang in…','okm');
+  try{await printPng(png,+ls.get('copies',1));msg('pv-msg',`Đã in biên nhận ${r.code.slice(-5)}. Thu tiền xong bấm "✓ Đã thu".`,'okm')}catch(e){msg('pv-msg',e.message)}}
 async function pvLoad(quiet){if(!PIN)return;try{PV=await call('prev',{pin:PIN});ls.set('prev',PV);pvBtn();if(!$('sh-prev').hidden)pvRender()}catch(e){if(!quiet)msg('pv-msg',e.message)}}
 $('prev-btn').onclick=()=>{$('sh-prev').hidden=false;msg('pv-msg','');pvRender();pvLoad(true)};
 $('pv-q').oninput=pvRender;
-$('pv-list').addEventListener('click',async e=>{const b=e.target.closest('[data-pv]');if(!b)return;b.disabled=true;
+$('pv-list').addEventListener('click',async e=>{const pp=e.target.closest('[data-pvp]');if(pp){pvPrint(pp.dataset.pvp,pp.dataset.k);return}const b=e.target.closest('[data-pv]');if(!b)return;b.disabled=true;
   try{PV=await call(b.dataset.d==='1'?'prevUndo':'prevDone',{pin:PIN,ky:b.dataset.k,code:b.dataset.pv});ls.set('prev',PV);pvBtn();pvRender();msg('pv-msg','')}
   catch(err){b.disabled=false;msg('pv-msg',/kết nối|mạng|lỗi \d/i.test(err.message)?'Mất mạng — chưa lưu được, thử lại khi có mạng.':err.message)}});
 $('open-rep').onclick=async()=>{$('sh-rep').hidden=false;msg('r-msg','Đang tải…','okm');
