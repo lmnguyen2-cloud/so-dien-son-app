@@ -229,7 +229,12 @@ function soQueue_(src, s, i, r) {
 function soFlush_() {
   let left = 0, done = 0;
   agents_().forEach(a => { const s = agentTab_(a.src), rows = rows_(s);
-    rows.forEach((r, i) => { const q = String(r[C_SO] || ''); if (r[4] !== DONE) return; const due = soQ_(q), err = /^Lỗi sổ/.test(q); if (!due && !err) return;
+    rows.forEach((r, i) => { const q = String(r[C_SO] || '');
+      if (r[4] === OWE) {   // khách nợ đã tự ghi ngay lúc bấm; chỉ thử lại nếu lần đó lỗi
+        if (!/^Lỗi sổ/.test(q)) return; const min = soMin_(a.src); if (min == null || (+r[3] || 0) < min) return;
+        let t; try { t = soAdd_(a.src, String(r[1]).trim().toUpperCase(), +r[3] || 0); } catch (e) { t = 'Lỗi sổ: ' + String(e.message).slice(0, 80); }
+        s.getRange(i + 2, C_SO + 1).setValue(t); if (/^Lỗi/.test(t)) left++; else done++; return; }
+      if (r[4] !== DONE) return; const due = soQ_(q), err = /^Lỗi sổ/.test(q); if (!due && !err) return;
       if (due && due > Date.now()) { left++; return; } const t = soAuto_(a.src, s, i + 2, r); if (/^Lỗi/.test(t || '')) left++; else done++; }); });
   const pt = book_().getSheetByName('Ky truoc');
   if (pt && pt.getLastRow() > 1) pt.getRange(2, 1, pt.getLastRow() - 1, PREV_HEAD.length).getValues().forEach((r, i) => { const q = String(r[11] || ''); if (String(r[5]).trim() !== DONE) return; const due = soQ_(q), err = /^Lỗi sổ/.test(q); if (!due && !err) return;
@@ -436,7 +441,8 @@ const API = {
     prevRows_(a.src).forEach(r => { if (r.done && r.where === 'p' && r.at) addIt(r.at, [r.code, r.name, +r.amount || 0, r.at.slice(11), r.addr || '', r.ky, r.mark || 'nợ kỳ trước', '']); });
     return { days: Object.keys(d).sort().reverse().slice(0, Math.min(+b.limit || 62, 400)).map(k => { d[k].items.sort((x, y) => x[3] < y[3] ? -1 : 1); return d[k]; }) };
   },
-  // khách nợ: đại lý gửi anh Sơn thanh toán trước (lô "NGUỒN d.m.yy NO"), khách trả tiền sau → bấm Đã thu như thường
+  // khách nợ: đại lý gửi anh Sơn thanh toán trước (khách trả tiền sau).
+  // Anh Sơn 2/1/2027: bấm nút này thì TỰ GHI VÀO SỔ TỔNG NGAY (đủ mức như Đã thu), KHÔNG gửi lô NO vào "Lo gui" nữa.
   owe(b) {
     const a = agentByPin_(b.pin);
     return locked_(() => { const s = agentTab_(a.src), x = findRow_(s, b.ky, b.code), c = String(x.r[1]).trim().toUpperCase();
@@ -444,9 +450,14 @@ const API = {
       if (x.r[4] === SKIP) throw new Error('Mã đang "Không thu" — bỏ Không thu trước');
       if (String(x.r[12] || '').trim()) throw new Error('Mã đã gửi anh Sơn rồi (' + x.r[12] + ')');
       if (!(+x.r[3] > 0)) throw new Error('Mã chưa có cước');
-      const lot = a.src + ' ' + lotDay_() + ' NO', t = now_();
-      s.getRange(x.i, 5, 1, 2).setValues([[OWE, t]]); s.getRange(x.i, 13).setValue(lot + ' ' + t.slice(11)); s.getRange(x.i, C_NO + 1).setValue(+x.r[3]);
-      const ib = inboxTab_(); ib.getRange(ib.getLastRow() + 1, 1, 1, 7).setValues([[t, a.src, lot, c, +x.r[3], a.name, '']]);
+      const lot = a.src + ' ' + lotDay_() + ' NO', t = now_(), amt = +x.r[3] || 0;
+      s.getRange(x.i, 5, 1, 2).setValues([[OWE, t]]); s.getRange(x.i, 13).setValue(lot + ' ' + t.slice(11)); s.getRange(x.i, C_NO + 1).setValue(amt);
+      // tự ghi vào sổ tổng NGAY nếu đủ mức tối thiểu (như Đã thu); lỗi thì ghi "Lỗi sổ" để soFlush thử lại
+      const min = soMin_(a.src);
+      if (min != null && amt >= min) {
+        let r2; try { r2 = soAdd_(a.src, c, amt); } catch (e) { r2 = 'Lỗi sổ: ' + String(e.message).slice(0, 80); P.setProperty('soPend', '1'); }
+        s.getRange(x.i, C_SO + 1).setValue(r2);
+      }
       return view_(a, b.ky); });
   },
   // đại lý gửi các mã đã thu (chưa gửi) cho anh Sơn → tab "Lo gui"; lô tên "NGUỒN d.m.yy"

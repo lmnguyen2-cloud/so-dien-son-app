@@ -120,10 +120,17 @@ r = call({ a: 'undo', pin: '2222', ky: '02/2027', code: 'PB11070000002' }); { co
   try { call({ a: 'owe', pin: '2222', ky: '01/2027', code: 'PB11070000501' }); eq(1, 0, 'owe twice'); } catch (e) { eq(/đã gửi/.test(e.message), true, 'owe twice'); }
   try { call({ a: 'skip', pin: '2222', ky: '01/2027', code: 'PB11070000501' }); eq(1, 0, 'skip owe'); } catch (e) { eq(/đã gửi/.test(e.message), true, 'skip owe'); }
   try { call({ a: 'undo', pin: '2222', ky: '01/2027', code: 'PB11070000501' }); eq(1, 0, 'undo owe'); } catch (e) { eq(/đã gửi/.test(e.message), true, 'undo owe'); }
-  const ib = call({ a: 'inbox', key: KEY }).lots.find(l => / NO$/.test(l.lot)); eq([ib && ib.src, ib && ib.rows], ['KHA', [['PB11070000501', 420000]]], 'owe inbox');
+  const ib = call({ a: 'inbox', key: KEY }).lots.find(l => / NO$/.test(l.lot)); eq(!ib, true, 'owe: không còn lô NO trong inbox');
+  eq(so.getSheets()[0].d.some(rr => String(rr[1]).trim().toUpperCase() === 'PB11070000501'), true, 'owe → tự vào sổ tổng');
   v = call({ a: 'done', pin: '2222', ky: '01/2027', code: 'PB11070000501' }); const d = v.rows.find(x => x.code === 'PB11070000501');
   eq([d.done, d.owe, /NO/.test(d.sent)], [true, false, true], 'owe → done');
-  const sd = call({ a: 'send', pin: '2222', codes: ['PB11070000501'] }); eq(sd.n, 0, 'owe not resent'); }
+  const sd = call({ a: 'send', pin: '2222', codes: ['PB11070000501'] }); eq(sd.n, 0, 'owe not resent');
+  // khách nợ DƯỚI mức (KHA <250k) → vẫn đánh dấu Khách nợ, KHÔNG vào sổ tổng, KHÔNG vào inbox
+  call({ a: 'push', key: KEY, src: 'KHA', ky: '01/2027', rows: [['PB11070000503', 100000]] });
+  const o2 = call({ a: 'owe', pin: '2222', ky: '01/2027', code: 'PB11070000503' }).rows.find(x => x.code === 'PB11070000503');
+  eq([o2.owe, o2.done], [true, false], 'owe dưới mức: vẫn Khách nợ');
+  eq(so.getSheets()[0].d.some(rr => String(rr[1]).trim().toUpperCase() === 'PB11070000503'), false, 'owe dưới mức: không vào sổ');
+  eq(!call({ a: 'inbox', key: KEY }).lots.find(l => / NO$/.test(l.lot)), true, 'owe dưới mức: không inbox'); }
 
 // tự ghi sổ tổng khi đã thu (đủ mức theo nguồn) + khách nợ không ẩn tới khi đã thu
 { const sh = so.getSheets()[0]; sh.d.length = 0;
